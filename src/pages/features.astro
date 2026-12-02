@@ -1,0 +1,39 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import InteractiveTiltCard from '../components/InteractiveTiltCard';
+import { FEATURES } from '../data/product';
+---
+
+<BaseLayout
+  title="Features — Ivo"
+  description="Explore Ivo's native Windows command palette, window tiling, encrypted clipboard, and extensible workflows."
+>
+  <section class="mx-auto max-w-6xl px-6 py-20">
+    <div class="max-w-2xl">
+      <h1 class="text-gradient text-4xl font-bold tracking-tight sm:text-5xl">Features</h1>
+      <p class="mt-4 text-lg text-zinc-400">
+        Designed for keyboard-first power users on Windows. Every feature runs locally with native
+        performance.
+      </p>
+    </div>
+
+    <div class="mt-14 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      {FEATURES.map((feature, idx) => (
+        <InteractiveTiltCard client:visible className="rounded-2xl p-7" delay={idx * 0.04}>
+          <div class="mb-3 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-[#22d3ee]">
+              {feature.category}
+            </span>
+            {feature.badge && (
+              <span class="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-zinc-300">
+                {feature.badge}
+              </span>
+            )}
+          </div>
+          <h2 class="text-xl font-semibold text-white">{feature.title}</h2>
+          <p class="mt-2.5 text-sm leading-relaxed text-zinc-400">{feature.description}</p>
+        </InteractiveTiltCard>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

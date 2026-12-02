@@ -1,0 +1,31 @@
+---
+import { PRODUCT_META } from '../data/product';
+import { withBase } from '../utils/url';
+import IvoLogo from './IvoLogo.astro';
+---
+
+<footer class="border-t border-white/8 bg-[#07070a] py-12">
+  <div class="mx-auto flex max-w-6xl flex-col justify-between gap-8 px-6 md:flex-row md:items-center">
+    <div>
+      <div class="flex items-center gap-2 text-base font-semibold text-white">
+        <IvoLogo size={24} />
+        <span>{PRODUCT_META.name}</span>
+      </div>
+      <p class="mt-2 max-w-sm text-sm text-zinc-400">
+        {PRODUCT_META.tagline}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap gap-6 text-sm text-zinc-400">
+      <a href={withBase('/features')} class="hover:text-white">Features</a>
+      <a href={withBase('/ecosystem')} class="hover:text-white">Ecosystem</a>
+      <a href={withBase('/privacy')} class="hover:text-white">Privacy</a>
+      <a href={withBase('/docs')} class="hover:text-white">Docs</a>
+      <a href={withBase('/changelog')} class="hover:text-white">Changelog</a>
+      <a href={withBase('/download')} class="hover:text-white">Download</a>
+    </div>
+  </div>
+  <div class="mx-auto mt-8 max-w-6xl border-t border-white/5 px-6 pt-6 text-xs text-zinc-400">
+    &copy; {new Date().getFullYear()} Ivo. Static-first web experience. Zero third-party analytics.
+  </div>
+</footer>

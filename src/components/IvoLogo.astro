@@ -1,0 +1,20 @@
+---
+interface Props {
+  size?: number;
+}
+const { size = 28 } = Astro.props;
+---
+
+<svg
+  width={size}
+  height={size}
+  viewBox="0 0 256 256"
+  fill="none"
+  aria-hidden="true"
+  class="shrink-0 drop-shadow-[0_0_12px_rgba(34,211,238,0.4)]"
+>
+  <polygon points="128,8 22,128 128,128" fill="#8467FF" />
+  <polygon points="22,128 128,248 128,128" fill="#7155F5" />
+  <polygon points="128,8 234,128 128,128" fill="#5ADBEE" />
+  <polygon points="234,128 128,248 128,128" fill="#22D3EE" />
+</svg>

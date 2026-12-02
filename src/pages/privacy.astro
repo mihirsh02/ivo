@@ -1,0 +1,49 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import InteractiveTiltCard from '../components/InteractiveTiltCard';
+---
+
+<BaseLayout
+  title="Privacy & Portal — Ivo"
+  description="Ivo is 100% local-first. Portal private messaging, transparent activity log, and App Lock."
+>
+  <section class="mx-auto max-w-4xl px-6 py-20">
+    <h1 class="text-gradient text-4xl font-bold tracking-tight sm:text-5xl">
+      Privacy &amp; Portal.
+    </h1>
+    <p class="mt-4 text-lg text-zinc-400">
+      Your workspace sees everything you write, code, and plan. Ivo keeps it on your PC—and
+      Portal lets you connect with others without a middleman.
+    </p>
+
+    <div class="mt-12 space-y-6">
+      <InteractiveTiltCard client:visible className="rounded-2xl p-7" delay={0}>
+        <span class="text-xs font-semibold uppercase tracking-wider text-[#22d3ee]">
+          Core Pillar
+        </span>
+        <h2 class="mt-2 text-xl font-semibold text-white">Portal — Private P2P Messaging</h2>
+        <p class="mt-2 text-sm leading-relaxed text-zinc-400">
+          Portal is built into Ivo and also available as a standalone app for anyone who only
+          wants private communication without installing the full Ivo workspace. Create direct
+          portals with contacts and start group chats without third-party cloud servers.
+        </p>
+      </InteractiveTiltCard>
+
+      <InteractiveTiltCard client:visible className="rounded-2xl p-7" delay={0.05}>
+        <h2 class="text-xl font-semibold text-white">Permissions &amp; Activity Log</h2>
+        <p class="mt-2 text-sm leading-relaxed text-zinc-400">
+          See exactly what leaves your PC in real time. Ivo logs every outbound model or MCP
+          request and enforces daily spending budgets.
+        </p>
+      </InteractiveTiltCard>
+
+      <InteractiveTiltCard client:visible className="rounded-2xl p-7" delay={0.1}>
+        <h2 class="text-xl font-semibold text-white">App Lock &amp; Sandboxed Extensions</h2>
+        <p class="mt-2 text-sm leading-relaxed text-zinc-400">
+          Protect your workspace with PIN or password auto-lock, and review explicit filesystem or
+          network permissions before any MCP tool or skill runs.
+        </p>
+      </InteractiveTiltCard>
+    </div>
+  </section>
+</BaseLayout>

@@ -1,0 +1,55 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { PRODUCT_META } from '../data/product';
+---
+
+<BaseLayout
+  title="Download Ivo for Windows"
+  description={`Download Ivo v${PRODUCT_META.version} for ${PRODUCT_META.minOs}.`}
+>
+  <section class="mx-auto max-w-4xl px-6 py-20">
+    <div class="glass-panel rounded-3xl p-8 sm:p-12">
+      <span class="inline-block rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-zinc-300">
+        Latest Release · v{PRODUCT_META.version}
+      </span>
+      <h1 class="text-gradient mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
+        Download Ivo for Windows
+      </h1>
+      <p class="mt-4 max-w-xl text-zinc-400">
+        {PRODUCT_META.tagline}
+      </p>
+
+      <div class="mt-8 flex flex-wrap gap-4">
+        <a
+          href={PRODUCT_META.downloadUrl}
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-2 rounded-xl bg-[#ff6363] px-6 py-3.5 text-sm font-semibold text-[#07070a] shadow-lg shadow-[#ff6363]/25 transition-colors hover:bg-[#ff4d4d]"
+        >
+          Download Installer (x64 / ARM64)
+        </a>
+        <a
+          href={PRODUCT_META.checksumUrl}
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/5 px-5 py-3.5 text-sm font-medium text-zinc-200 transition-colors hover:bg-white/10"
+        >
+          Verify SHA-256 Checksums
+        </a>
+      </div>
+
+      <dl class="mt-10 grid gap-4 border-t border-white/10 pt-8 text-sm sm:grid-cols-3">
+        <div>
+          <dt class="text-zinc-500">Supported OS</dt>
+          <dd class="mt-1 font-medium text-zinc-200">{PRODUCT_META.minOs}</dd>
+        </div>
+        <div>
+          <dt class="text-zinc-500">Architecture</dt>
+          <dd class="mt-1 font-medium text-zinc-200">{PRODUCT_META.architecture}</dd>
+        </div>
+        <div>
+          <dt class="text-zinc-500">Release Date</dt>
+          <dd class="mt-1 font-medium text-zinc-200">{PRODUCT_META.releaseDate}</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+</BaseLayout>

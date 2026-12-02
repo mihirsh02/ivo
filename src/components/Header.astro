@@ -1,0 +1,43 @@
+---
+import { NAV_LINKS } from '../data/navigation';
+import { withBase } from '../utils/url';
+import MobileMenu from './MobileMenu';
+import IvoLogo from './IvoLogo.astro';
+
+const resolvedLinks = NAV_LINKS.map((link) => ({
+  ...link,
+  href: withBase(link.href),
+}));
+const downloadHref = withBase('/download');
+const homeHref = withBase('/');
+---
+
+<header class="sticky top-0 z-40 border-b border-white/8 bg-[#07070a]/80 backdrop-blur-xl">
+  <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+    <a href={homeHref} class="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-white">
+      <IvoLogo size={28} />
+      <span>Ivo</span>
+    </a>
+
+    <nav aria-label="Primary navigation" class="hidden items-center gap-7 md:flex">
+      {resolvedLinks.map((link) => (
+        <a
+          href={link.href}
+          class="text-sm font-medium text-zinc-400 transition-colors hover:text-white"
+        >
+          {link.label}
+        </a>
+      ))}
+    </nav>
+
+    <div class="flex items-center gap-3">
+      <a
+        href={downloadHref}
+        class="hidden rounded-lg bg-white/10 px-3.5 py-1.5 text-sm font-medium text-white ring-1 ring-white/15 transition-all hover:bg-white/15 md:inline-flex"
+      >
+        Download
+      </a>
+      <MobileMenu client:media="(max-width: 767px)" links={resolvedLinks} downloadHref={downloadHref} />
+    </div>
+  </div>
+</header>
