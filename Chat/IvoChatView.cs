@@ -43,6 +43,7 @@ public sealed class IvoChatView : DockPanel
     Border replyBar = null!;
     TextBlock replyLabel = null!;
     Line? replying;
+    int conversationGeneration;
 
     public IvoChatView(string you, IvoHands hands)
     {
@@ -99,7 +100,7 @@ public sealed class IvoChatView : DockPanel
         box.SetResourceReference(Control.BorderBrushProperty, "GlassStroke"); box.BorderThickness = new Thickness(1);
         box.Template = Pill();
         box.FocusVisualStyle = null;   // its own outline lights up instead of a second, square one round it
-        box.GotKeyboardFocus += (_, _) => box.SetResourceReference(Control.BorderBrushProperty, "AccentGrad");
+        box.GotKeyboardFocus += (_, _) => box.SetResourceReference(Control.BorderBrushProperty, "GlassStroke");
         box.LostKeyboardFocus += (_, _) => box.SetResourceReference(Control.BorderBrushProperty, "GlassStroke");
         box.PreviewKeyDown += (_, e) =>
         {
@@ -386,13 +387,19 @@ public sealed class IvoChatView : DockPanel
     }
 
 
-    // a fresh start: Blub's hello, and nothing else (the words she has learnt stay)
+    internal static IvoMind FreshMind(IvoMind current, string you) => new IvoMind(you) { Name = current.Name };
+
+    // a fresh start: clear active context but keep learned facts and the saved Journal
     void Clear(string you)
     {
+        conversationGeneration++;
         SetReply(null);
         if (CanPersist(IvoMind.Incognito)) lines.Clear();   // clearing a private session must not erase the saved conversation
         log.Children.Clear();
-        Add(new(false, IvoMind.Hello(you)));
+        var hello = IvoMind.Hello(you);
+        mind = FreshMind(mind, you);
+        mind.Heard(false, hello);
+        Add(new(false, hello));
     }
 
     // Blub saying something on her own (after the tour, say)
@@ -402,6 +409,8 @@ public sealed class IvoChatView : DockPanel
     {
         text = text.Trim();
         if (text == "") return;
+        var generation = conversationGeneration;
+        var conversationMind = mind;
         var quote = replying;
         SetReply(null);
         box.Clear();
@@ -414,30 +423,67 @@ public sealed class IvoChatView : DockPanel
         if (HandOffFor(text) is { } named)
         {
             var done = await HandOff(named.Agent, named.Skill, named.Task);
+            if (generation != conversationGeneration) return;
             log.Children.Remove(typing);
             Add(new(false, done));
-            mind.Heard(true, promptText); mind.Heard(false, done);
+            conversationMind.Heard(true, promptText); conversationMind.Heard(false, done);
             return;
         }
         var learnt = JsonSerializer.Serialize(IvoMind.Memory);
         var asked = DateTime.Now;
         IvoMind.Answer answer;
-        try { answer = await mind.ReplyAsync(promptText); }
+        try { answer = await conversationMind.ReplyAsync(promptText); }
         catch { answer = new("Hmm, I lost my train of thought 🥺 say that again?"); }
+        if (generation != conversationGeneration) return;
         // A live card is the answer for read-only music queries; don't also run the command that prints the same list.
         var card = CardFor != null && (answer.Do == null || IsCardReadAction(answer.Do)) ? await CardFor(text) : null;
+        if (generation != conversationGeneration) return;
         if (card != null)
             answer = answer with { Text = card.Title + " 👇", Chat = false, Exact = true, Do = IsCardReadAction(answer.Do) ? null : answer.Do };
-        // something she doesn't know how to do: with a chat model set up, the general agent takes it, with your skills
-        var handedOff = false;
-        if (answer.Lost && Planner.S?.Provider is { Length: > 0 } && promptText.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3)
-        { answer = answer with { Text = await HandOff("general", null, promptText), Lost = false }; handedOff = true; }
+        // The user-selected model writes Blub's replies; the built-in brain still owns actions and exact answers.
+        var modelChoiceApplied = false;
+        var settings = Planner.S;
+        var modelChoice = settings.BlubOnlineEnabled ? ModelChooser.Split(settings, settings.BlubOnlineModel) : null;
+        if (modelChoice is { } choice && (choice.Item1 != Router.Name || settings.AutoOn)
+            && ShouldUseBlubModel(answer, settings.BlubOnlineEnabled, choice.Item1, choice.Item2))
+        {
+            modelChoiceApplied = true;
+            var cfg = choice.Item1 == Router.Name ? Router.Cfg : settings.Providers.FirstOrDefault(p => p.Name == choice.Item1);
+            try
+            {
+                if (cfg == null) throw new InvalidOperationException("The selected provider is no longer configured.");
+                var modelChat = new Chat
+                {
+                    Provider = choice.Item1,
+                    Model = choice.Item2,
+                    Raw = true,
+                    System = conversationMind.ModelSystemPrompt(answer),
+                    Mode = "plan",
+                    Permission = "manual",
+                    Messages = conversationMind.ModelHistory(promptText),
+                };
+                var result = cfg.Kind == "cli"
+                    ? await Cli.Run(cfg, modelChat, _ => { }, _ => { }, CancellationToken.None)
+                    : await Api.Stream(cfg, Store.Unprotect(cfg.Key), modelChat, null, _ => { }, null, CancellationToken.None);
+                var cleaned = conversationMind.CleanModelReply(promptText, result.Text);
+                if (cleaned == null) throw new InvalidOperationException("The selected model returned an empty or unsafe reply.");
+                answer = answer with { Text = cleaned, Lost = false };
+            }
+            catch (Exception ex)
+            {
+                Store.Fail($"Blub · {choice.Item1} · {choice.Item2}", ex.Message);
+                answer = answer with { Text = "I couldn't get a reply from your chosen model. Please check its connection and try again." };
+            }
+        }
+        if (generation != conversationGeneration) return;
         // Smarter chat: her small talk in the model's words (actions, your data and app help stay hers)
-        if (!handedOff && IvoMind.ModelSays(answer)) try { answer = answer with { Text = await mind.TalkAsync(promptText, answer) }; } catch { }   // the model failed: her own reply
-        mind.Heard(true, promptText); mind.Heard(false, answer.Text);
+        if (!modelChoiceApplied && IvoMind.ModelSays(answer)) try { answer = answer with { Text = await conversationMind.TalkAsync(promptText, answer) }; } catch { }   // the model failed: her own reply
+        if (generation != conversationGeneration) return;
+        conversationMind.Heard(true, promptText); conversationMind.Heard(false, answer.Text);
         if (!IvoMind.Incognito && JsonSerializer.Serialize(IvoMind.Memory) != learnt) IvoMind.Memory.Save(IvoMemory.Path);
         var wait = Math.Clamp(answer.Text.Length * 6, 450, 1100) - (DateTime.Now - asked).TotalMilliseconds;   // a moment to "type", so it reads like her
         if (wait > 0) await Task.Delay((int)wait);
+        if (generation != conversationGeneration) return;
         log.Children.Remove(typing);
         var answerLine = Add(new(false, answer.Text));
         var spotifyConnections = answer.Text.Contains("Spotify", StringComparison.OrdinalIgnoreCase)
@@ -490,13 +536,19 @@ public sealed class IvoChatView : DockPanel
         }
     }
 
-    // hand a task to an agent on your chat model (Settings → Chats); a pill under her typing says what it's doing as it
-    // goes ("Using the pdf skill"), and her answer ends with which skills and agent it took
-    async Task<string> HandOff(string agent, string? skill, string task)
+    // hand a task to an agent on the specified model (or the chat default for explicit agent requests); a pill under her
+    // typing says what it's doing as it goes ("Using the pdf skill"), and her answer ends with which skills and agent it took
+    internal static bool ShouldUseBlubModel(IvoMind.Answer answer, bool enabled, string? provider, string? model) =>
+        enabled && !string.IsNullOrWhiteSpace(provider) && !string.IsNullOrWhiteSpace(model)
+        && answer.Action == null && answer.Do == null && answer.Offer == null && !answer.Exact;
+
+    async Task<string> HandOff(string agent, string? skill, string task, string? provider = null, string? model = null)
     {
         var s = Planner.S;
-        if (s == null || s.Provider == "") return "I'd need a chat model for that 💜 pick one in Settings → Chats and I'll hand it to your agents.";
-        var parent = new Chat { Provider = s.Provider, Model = s.Models.GetValueOrDefault(s.Provider), Incognito = true };
+        if (s == null) return "I'd need a chat model for that 💜 pick one in Settings → Chats and I'll hand it to your agents.";
+        var selectedProvider = provider ?? s.Provider;
+        if (selectedProvider == "") return "I'd need a chat model for that 💜 pick one in Settings → Chats and I'll hand it to your agents.";
+        var parent = new Chat { Provider = selectedProvider, Model = model ?? s.Models.GetValueOrDefault(selectedProvider), Incognito = true };
         var skills = Skills.Enabled();
         var ask = skill != null ? $"Load the \"{skill}\" skill with use_skill first, then follow it to do this: {task}"
                                 : task + (skills.Count > 0 ? "\n\n" + Skills.Prompt(skills) : "");
@@ -551,11 +603,12 @@ public sealed class IvoChatView : DockPanel
     {
         var was = IvoMind.Incognito;
         SetReply(null);
+        conversationGeneration++;
         IvoMind.Incognito = on;
         incognito.Foreground = on ? new SolidColorBrush(Color.FromRgb(0xF4, 0x72, 0xB6)) : (Brush)FindResource("Dim");
         incognito.ToolTip = on ? "Leave incognito (this chat goes)" : "Incognito: nothing saved or remembered";
         privacy.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        mind = new IvoMind(you) { Name = mind.Name };   // a fresh start either way: the private chat isn't carried in or out
+        mind = FreshMind(mind, you);   // a fresh start either way: the private chat isn't carried in or out
         if (on) { log.Children.Clear(); log.Children.Add(Bubble(new(false, "Incognito 🕶️ nothing here is saved, and I won't remember it. What's up?"))); }
         else
         {
@@ -698,6 +751,14 @@ public sealed class IvoChatView : DockPanel
                 row.Children.Add(RedirectCard("Connect Spotify", "Sign in to connect your account for music in Blub chat.", "🎧", [("Sign in with Spotify", "spotify-signin")]));
                 return;
             }
+            if (ActionResultCard(todo, undo) is { } actionCard)
+            {
+                row.Children.Add(actionCard);
+                foreach (var (label, then) in pick)
+                    row.Children.Add(Chip(label, then.Kind == "url" ? () => _ = hands.Do(then)
+                                                                    : () => { row.Children.Clear(); row.Children.Add(Text(label, 12.5, dim: true)); _ = Act(then); }));
+                return;
+            }
             var done = Text(said, 12.5, dim: true); done.VerticalAlignment = VerticalAlignment.Center; done.Margin = new Thickness(2, 0, 8, 0); done.TextWrapping = TextWrapping.Wrap; done.MaxWidth = 230;
             row.Children.Add(done);
             if (undo != null)
@@ -717,6 +778,114 @@ public sealed class IvoChatView : DockPanel
         }
         Under(row, []);
         await Run();
+    }
+
+    FrameworkElement? ActionResultCard(IvoAction action, Action? undo)
+    {
+        if (undo == null || action.Kind is not ("reminder" or "alert" or "task" or "todo")) return null;
+        var undoAction = undo;
+        var text = action.Args.GetValueOrDefault("text", "");
+        var fields = new List<(string Label, string Value)>();
+        static string RepeatName(string repeat) => repeat switch
+        {
+            "daily" => "Every day", "weekdays" => "Weekdays", "weekly" => "Every week",
+            "monthly" => "Every month", "once" or "" => "Once", _ => repeat
+        };
+        static string DueLabel(DateTime due, bool hasTime) =>
+            (due.Date == DateTime.Today ? "Today" : due.Date == DateTime.Today.AddDays(1) ? "Tomorrow" : due.ToString("ddd, d MMM"))
+            + (hasTime ? $" · {due.ToString("h:mm tt")}" : "");
+
+        var (title, icon, accent) = action.Kind switch
+        {
+            "reminder" => ("Reminder set", "⏰", "#38BDF8"),
+            "alert" => ("Alert scheduled", "🔔", "#F59E0B"),
+            "task" => ("Daily task added", "✨", "#FB923C"),
+            _ => ("To-do added", "✅", "#34D399")
+        };
+        if (action.Kind == "todo")
+        {
+            var todo = TodoText.Parse(text);
+            text = todo.Text;
+            fields.Add(("When", todo.Due is { } due ? DueLabel(due, todo.DueTime) : "No due date"));
+            fields.Add(("Priority", todo.Priority switch { 3 => "High", 2 => "Medium", 1 => "Low", _ => "None" }));
+            fields.Add(("List", todo.List == "" ? "Inbox" : todo.List));
+            fields.Add(("Tags", todo.Tags.Count == 0 ? "None" : string.Join(", ", todo.Tags)));
+            fields.Add(("Repeat", RepeatName(todo.Repeat)));
+        }
+        else
+        {
+            if (DateTime.TryParseExact(action.Args.GetValueOrDefault("when", ""), "yyyy-MM-dd HH:mm",
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var due))
+                fields.Add(("When", DueLabel(due, true)));
+            var repeat = action.Args.GetValueOrDefault("repeat", "");
+            if (repeat is not ("" or "once")) fields.Add(("Repeat", RepeatName(repeat)));
+        }
+
+        var tint = (Color)ColorConverter.ConvertFromString(accent);
+        var iconTile = new Border
+        {
+            Width = 36, Height = 36, CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.FromArgb(0x28, tint.R, tint.G, tint.B)),
+            Child = new TextBlock { Text = icon, FontSize = 17, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        };
+        var heading = new DockPanel();
+        DockPanel.SetDock(iconTile, Dock.Left);
+        heading.Children.Add(iconTile);
+        var headline = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        var titleText = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold };
+        titleText.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+        var status = new TextBlock { Text = "DONE", FontSize = 9.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0), Foreground = new SolidColorBrush(tint) };
+        headline.Children.Add(titleText);
+        headline.Children.Add(status);
+        heading.Children.Add(headline);
+
+        var body = new StackPanel();
+        body.Children.Add(heading);
+        if (text != "")
+        {
+            var description = new TextBlock { Text = text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, fields.Count > 0 ? 8 : 0) };
+            description.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+            body.Children.Add(description);
+        }
+        if (fields.Count > 0)
+        {
+            var detailRows = new StackPanel();
+            for (var i = 0; i < fields.Count; i++)
+            {
+                if (i > 0)
+                {
+                    var separator = new Border { Height = 1, Margin = new Thickness(0, 4, 0, 4) };
+                    separator.SetResourceReference(Border.BackgroundProperty, "Separator");
+                    detailRows.Children.Add(separator);
+                }
+                var (label, value) = fields[i];
+                var detailRow = new Grid();
+                detailRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
+                detailRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var labelText = new TextBlock { Text = label, FontSize = 10.5, Margin = new Thickness(0, 3, 8, 3) };
+                labelText.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
+                var valueText = new TextBlock { Text = value, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3) };
+                valueText.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+                Grid.SetColumn(labelText, 0);
+                Grid.SetColumn(valueText, 1);
+                detailRow.Children.Add(labelText);
+                detailRow.Children.Add(valueText);
+                detailRows.Children.Add(detailRow);
+            }
+            body.Children.Add(detailRows);
+        }
+
+        var undoButton = new Button { Content = "Undo", Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        undoButton.Click += (_, _) =>
+        {
+            try { undoAction(); undoButton.Content = "Undone"; undoButton.IsEnabled = false; }
+            catch (Exception ex) { undoButton.Content = $"Couldn't undo: {ex.Message}"; }
+        };
+        body.Children.Add(undoButton);
+        var card = new Border { MaxWidth = 360, Padding = new Thickness(13, 12, 13, 12), CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1), Child = body };
+        card.SetResourceReference(Border.BackgroundProperty, "BoxCard");
+        card.SetResourceReference(Border.BorderBrushProperty, "GlassStroke");
+        return card;
     }
 
     // double-click: she looks your message up and answers it again, without sending it again

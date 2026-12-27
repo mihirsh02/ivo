@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -15,6 +16,17 @@ namespace Ivo;
 public partial class MainWindow
 {
     readonly ReportCenter reportCenter = new(Store.Dir);
+    static readonly Dictionary<string, string> SettingsIcons = new()
+    {
+        ["overview"] = "\uE80F", ["profile"] = "\uE77B", ["assistant"] = "\uE99A",
+        ["providers"] = "\uE8D7", ["gateways"] = "\uE774", ["agents"] = "\uE756", ["routing"] = "\uE8AB",
+        ["marketplace"] = "\uE719", ["discover"] = "\uE773", ["subagents"] = "\uE99A", ["skills"] = "\uE82D",
+        ["tools"] = "\uE943", ["connections"] = "\uE71B", ["prompts"] = "\uE8F2", ["general"] = "\uE713",
+        ["calendar"] = "\uE787", ["appearance"] = "\uE790", ["widgets"] = "\uE8A5", ["chats"] = "\uE8BD",
+        ["tasks"] = "\uE706", ["usage"] = "\uE9D9", ["spending"] = "\uE8C7", ["shortcuts"] = "\uE9D5",
+        ["voice"] = "\uE767", ["notifications"] = "\uE7F4", ["lock"] = "\uE72E", ["identity"] = "\uE77B",
+        ["privacy"] = "\uEA18", ["data"] = "\uE8B7", ["datahandling"] = "\uE72E", ["about"] = "\uE946",
+    };
     // ---------- appearance ----------
 
     void Theme_Checked(object s, RoutedEventArgs e)
@@ -210,38 +222,84 @@ public partial class MainWindow
         ["data"] = ("Data & storage", "Where Ivo keeps things; back up and restore."),
         ["lock"] = ("App lock", "A PIN or password before anything shows."),
         ["privacy"] = ("Permissions", "Everything stays on this PC unless you send it to a provider."),
+        ["datahandling"] = ("Data handling", "How Ivo stores, protects and shares your data."),
         ["about"] = ("About", ""),
     };
     string section = "overview";
     string keysCategory = "providers";   // which presets and providers the shared key form shows: providers | gateways
+    const int SettingsSearchResultLimit = 30;
+    List<(string Route, FrameworkElement Target, string Text)>? settingsSearchIndex;
+    System.Windows.Threading.DispatcherTimer? settingsSearchDebounce;
 
     public void OpenSettings() => OpenSettings(null);
     public void OpenSettings(string? to)
     {
+        EnsureOverview();
+        if (SettingsSearch.Text.Length > 0) SettingsSearch.Clear();
         SettingsPanel.Visibility = Visibility.Visible;
-        var target = Nav.Children.OfType<RadioButton>().First(r => (string)r.Tag == (to ?? section));
+        var profileName = S.Profile?.Name?.Trim();
+        SettingsAccountName.Text = string.IsNullOrEmpty(profileName) ? "Your profile" : profileName;
+        SettingsAvatar.Text = string.IsNullOrEmpty(profileName) ? "I" : System.Globalization.StringInfo.GetNextTextElement(profileName).ToUpperInvariant();
+        AddSettingsNavIcons();
+        var target = SettingsNavItems().First(r => (string)r.Tag == (to ?? section));
         if (target.IsChecked == true) ShowSection(); else target.IsChecked = true;   // fresh counts, usage and balances either way
     }
+
+    IEnumerable<RadioButton> SettingsNavItems() =>
+        Nav.Children.OfType<RadioButton>()
+            .Concat(SettingsNavGroups().SelectMany(SettingsNavGroupItems));
+
+    IEnumerable<StackPanel> SettingsNavGroups() =>
+        Nav.Children.OfType<StackPanel>().Where(group => Equals(group.Tag, "nav-group"));
+
+    static IEnumerable<RadioButton> SettingsNavGroupItems(StackPanel group) =>
+        group.Children.OfType<StackPanel>()
+            .Where(items => Equals(items.Tag, "nav-items"))
+            .SelectMany(items => items.Children.OfType<RadioButton>());
+
+    void AddSettingsNavIcons()
+    {
+        foreach (var item in SettingsNavItems())
+        {
+            if (item.Tag is not string tag || !SettingsIcons.TryGetValue(tag, out var glyph) || item.Content is not DockPanel row
+                || row.Children.OfType<TextBlock>().Any(t => Equals(t.Tag, "settings-icon"))) continue;
+            var icon = new TextBlock { Text = glyph, Tag = "settings-icon", FontFamily = App.IconFont, FontSize = 14, Width = 22, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+            icon.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
+            row.Children.Insert(0, icon);
+        }
+    }
+
     void OpenSettings_Click(object s, RoutedEventArgs e) => OpenSettings();
-    void CloseSettings_Click(object s, RoutedEventArgs e) => SettingsPanel.Visibility = Visibility.Collapsed;
+    void CloseSettings_Click(object s, RoutedEventArgs e)
+    {
+        settingsSearchDebounce?.Stop();
+        CloseModelPreview();
+        SettingsPanel.Visibility = Visibility.Collapsed;
+    }
 
     void Nav_Checked(object s, RoutedEventArgs e)
     {
-        if (s is RadioButton { Tag: string tag }) { section = tag; ShowSection(); }
+        if (s is RadioButton { Tag: string tag } item)
+        {
+            if (SettingsSearch.Text.Length > 0) SettingsSearch.Clear();
+            section = tag;
+            ShowSection();
+        }
     }
 
     // each section's panel on the Settings page
     Dictionary<string, FrameworkElement> SectionPanels() => new()
     {
             ["overview"] = OverviewTab, ["profile"] = ProfileTab, ["providers"] = KeysTab, ["gateways"] = KeysTab, ["agents"] = AgentsTab, ["subagents"] = SubagentsTab, ["discover"] = DiscoverTab, ["marketplace"] = MarketplaceTab, ["identity"] = IdentityTab, ["routing"] = RoutingTab, ["skills"] = SkillsTab, ["tools"] = ToolsTab, ["connections"] = ConnectionsTab,
-            ["prompts"] = PromptsTab, ["appearance"] = LookTab, ["general"] = GeneralTab, ["calendar"] = CalendarTab, ["spending"] = SpendingTab, ["lock"] = LockTab, ["notifications"] = NotificationsTab, ["chats"] = ChatsTab, ["assistant"] = AssistantTab, ["widgets"] = WidgetsTab, ["voice"] = VoiceTab, ["tasks"] = TasksTab, ["shortcuts"] = ShortcutsTab, ["usage"] = UsageTab, ["data"] = DataTab, ["privacy"] = PrivacyTab, ["about"] = AboutTab,
+            ["prompts"] = PromptsTab, ["appearance"] = LookTab, ["general"] = GeneralTab, ["calendar"] = CalendarTab, ["spending"] = SpendingTab, ["lock"] = LockTab, ["notifications"] = NotificationsTab, ["chats"] = ChatsTab, ["assistant"] = AssistantTab, ["widgets"] = WidgetsTab, ["voice"] = VoiceTab, ["tasks"] = TasksTab, ["shortcuts"] = ShortcutsTab, ["usage"] = UsageTab, ["data"] = DataTab, ["privacy"] = PrivacyTab, ["datahandling"] = DataHandlingTab, ["about"] = AboutTab,
     };
 
     void ShowSection()
     {
         if (KeysTab == null) return;
         var (title, hint) = Sections[section];
-        SectionTitle.Text = title; SectionHint.Text = hint; SectionHint.Visibility = hint == "" ? Visibility.Collapsed : Visibility.Visible;
+        SectionTitle.Text = title;
+        SectionHint.Text = hint; SectionHint.Visibility = hint == "" ? Visibility.Collapsed : Visibility.Visible;
         SectionHint.Visibility = hint == "" ? Visibility.Collapsed : Visibility.Visible;
         var panels = SectionPanels();
         foreach (var pnl in panels.Values.Distinct()) pnl.Visibility = Visibility.Collapsed;
@@ -279,7 +337,7 @@ public partial class MainWindow
             case "privacy": ShowPrivacy(); break;
             case "tasks": ShowTaskModels(); break;
         }
-        // every page in Assistant's look: cards with their icon and what they're for, every on/off a switch
+        // Keep settings sections light and consistent, with each on/off rendered as a switch.
         SectionScroll.Resources[typeof(CheckBox)] = FindResource("ToggleSwitch");
         DressCards(panels[section]);
     }
@@ -316,7 +374,7 @@ public partial class MainWindow
             ("routing", "\uE8AB", "Auto, fallbacks, key pools, gateway."),
             ("spending", "\uE8C7", "Daily limit, budgets, pricey models."),
             ("discover", "\uE773", "Find AI tools already installed."),
-            ("marketplace", "\uE71C", "Discover models, voices, tools and integrations."),
+            ("marketplace", "\uE719", "Discover models, voices, tools and integrations."),
             ("general", "\uE713", "Startup, web pages, clock."),
             ("calendar", "\uE787", "Calendars, holidays, regional calendar."),
             ("lock", "\uE72E", "PIN or password, auto-lock."),
@@ -327,6 +385,7 @@ public partial class MainWindow
             ("tasks", "\uE706", "Models for tasks, the morning briefing."),
             ("voice", "\uE767", "Read aloud in 40+ languages."),
             ("privacy", "\uEA18", "What leaves this PC, activity log."),
+            ("datahandling", "\uE72E", "How Ivo protects and shares your data."),
             ("data", "\uE8B7", "Storage, backups, export."),
         ];
         foreach (var (tag, icon, text) in cards)
@@ -528,26 +587,156 @@ public partial class MainWindow
         Walk(el);
         return sb.ToString();
     }
+
+    static string? FirstSettingHeading(DependencyObject el)
+    {
+        if (el is TextBlock text && text.Text.Length > 0 && text.FontWeight.ToOpenTypeWeight() >= 600)
+            return text.Text.Trim();
+        foreach (var child in LogicalTreeHelper.GetChildren(el))
+            if (child is DependencyObject dependency && FirstSettingHeading(dependency) is { } heading)
+                return heading;
+        return null;
+    }
+
+    static string SearchSnippet(string text, string query)
+    {
+        var plain = Regex.Replace(text, @"\s+", " ").Trim();
+        var matchAt = plain.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+        if (matchAt < 0) return plain.Length > 150 ? plain[..150] + "…" : plain;
+        var start = Math.Max(0, matchAt - 55);
+        var length = Math.Min(150, plain.Length - start);
+        return (start > 0 ? "…" : "") + plain.Substring(start, length) + (start + length < plain.Length ? "…" : "");
+    }
+
+    void AddSettingsSearchResult(string route, FrameworkElement target, string text, string query)
+    {
+        var sectionTitle = Sections.TryGetValue(route, out var details) ? details.Title : route;
+        var title = FirstSettingHeading(target) ?? sectionTitle;
+        var sectionLabel = new TextBlock { Text = sectionTitle, FontSize = 10.5, FontWeight = FontWeights.SemiBold };
+        sectionLabel.SetResourceReference(TextBlock.ForegroundProperty, "MarketplaceAccent");
+        var heading = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 3) };
+        heading.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+        var snippet = new TextBlock { Text = SearchSnippet(text, query), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, MaxHeight = 38 };
+        snippet.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
+        var content = new StackPanel { Children = { sectionLabel, heading, snippet } };
+        var result = new Button
+        {
+            Content = content,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(12, 9, 12, 9),
+            Margin = new Thickness(0, 0, 0, 8),
+            Background = (Brush)FindResource("InputBg"),
+            BorderBrush = (Brush)FindResource("GlassStroke"),
+            BorderThickness = new Thickness(1)
+        };
+        result.Click += (_, _) =>
+        {
+            SettingsSearch.Clear();
+            OpenSettings(route);
+            Dispatcher.BeginInvoke(new Action(target.BringIntoView), System.Windows.Threading.DispatcherPriority.Loaded);
+        };
+        SettingsSearchResults.Children.Add(result);
+    }
+
     void SettingsSearch_Changed(object s, TextChangedEventArgs e)
     {
         if (KeysTab == null) return;
         var q = SettingsSearch.Text.Trim();
         SettingsSearchHint.Visibility = q == "" ? Visibility.Visible : Visibility.Collapsed;
-        var panels = ((Panel)KeysTab.Parent).Children.OfType<Panel>().Where(p => p.Name.EndsWith("Tab")).ToList();
-        if (q == "") { foreach (var p in panels) foreach (FrameworkElement c in p.Children) c.Visibility = Visibility.Visible; ShowSection(); return; }
-        var n = 0;
-        foreach (var p in panels)
+        settingsSearchDebounce ??= CreateSettingsSearchDebounce();
+        settingsSearchDebounce.Stop();
+        if (q == "")
         {
-            var any = false;
-            foreach (FrameworkElement c in p.Children)
-            {
-                var hit = TextOf(c).Contains(q, StringComparison.OrdinalIgnoreCase);
-                c.Visibility = hit ? Visibility.Visible : Visibility.Collapsed; any |= hit; if (hit) n++;
-            }
-            p.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+            settingsSearchIndex = null;
+            SettingsSections.Visibility = Visibility.Visible;
+            SettingsSearchResults.Visibility = Visibility.Collapsed;
+            SettingsSearchResults.Children.Clear();
+            ShowSection();
+            return;
         }
-        SectionTitle.Text = n == 0 ? $"Nothing matches “{q}”" : $"{n} match{(n == 1 ? "" : "es")} for “{q}”";
+
+        SettingsSections.Visibility = Visibility.Collapsed;
+        SettingsSearchResults.Visibility = Visibility.Visible;
+        if (q.Length < 2)
+        {
+            settingsSearchIndex = null;
+            SettingsSearchResults.Children.Clear();
+            var prompt = new TextBlock
+            {
+                Text = "Type at least 2 characters to search settings.",
+                FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0)
+            };
+            prompt.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
+            SettingsSearchResults.Children.Add(prompt);
+            SectionTitle.Text = "Search settings";
+            SectionHint.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SectionTitle.Text = "Searching settings…";
         SectionHint.Visibility = Visibility.Collapsed;
+        settingsSearchDebounce.Interval = TimeSpan.FromMilliseconds(275);
+        settingsSearchDebounce.Start();
+    }
+
+    System.Windows.Threading.DispatcherTimer CreateSettingsSearchDebounce()
+    {
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background);
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            RunSettingsSearch(SettingsSearch.Text.Trim());
+        };
+        return timer;
+    }
+
+    List<(string Route, FrameworkElement Target, string Text)> BuildSettingsSearchIndex()
+    {
+        var entries = new List<(string Route, FrameworkElement Target, string Text)>();
+        foreach (var group in SectionPanels().GroupBy(x => x.Value))
+        {
+            var route = group.Key == KeysTab ? keysCategory : group.First().Key;
+            foreach (var child in ((Panel)group.Key).Children.OfType<FrameworkElement>())
+            {
+                var text = TextOf(child);
+                if (text.Length == 0) continue;
+                var resultRoute = group.Key == KeysTab && text.Contains("gateway", StringComparison.OrdinalIgnoreCase)
+                    ? "gateways" : route;
+                entries.Add((resultRoute, child, text));
+            }
+        }
+        return entries;
+    }
+
+    void RunSettingsSearch(string query)
+    {
+        if (query.Length < 2 || query != SettingsSearch.Text.Trim()) return;
+        settingsSearchIndex ??= BuildSettingsSearchIndex();
+        SettingsSearchResults.Children.Clear();
+        var total = 0;
+        foreach (var entry in settingsSearchIndex)
+        {
+            if (!entry.Text.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+            total++;
+            if (total <= SettingsSearchResultLimit)
+                AddSettingsSearchResult(entry.Route, entry.Target, entry.Text, query);
+        }
+        if (total == 0)
+        {
+            var empty = new TextBlock
+            {
+                Text = $"No settings match “{query}”. Try a different word or phrase.",
+                FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0)
+            };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
+            SettingsSearchResults.Children.Add(empty);
+        }
+        SectionTitle.Text = total == 0
+            ? $"Nothing matches “{query}”"
+            : total > SettingsSearchResultLimit
+                ? $"Showing {SettingsSearchResultLimit} of {total} matches for “{query}”"
+                : $"{total} match{(total == 1 ? "" : "es")} for “{query}”";
+        SectionScroll.ScrollToTop();
     }
     async void Calendar_Changed(object s, RoutedEventArgs e)
     {
@@ -682,6 +871,14 @@ public partial class MainWindow
     bool aboutHooked;
     void ShowAbout()
     {
+        if (AboutLogo.Source == null)
+        {
+            var decoder = new IconBitmapDecoder(
+                new Uri("pack://application:,,,/Assets/ivo.ico", UriKind.Absolute),
+                BitmapCreateOptions.PreservePixelFormat,
+                BitmapCacheOption.OnLoad);
+            AboutLogo.Source = decoder.Frames.OrderByDescending(frame => frame.PixelWidth * frame.PixelHeight).First();
+        }
         var exe = Environment.ProcessPath!;
         var version = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "1.0";
         var built = System.IO.File.GetLastWriteTime(exe).ToString("d MMM yyyy");

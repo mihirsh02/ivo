@@ -31,10 +31,10 @@ public partial class MainWindow
 
     bool CodeMode => S.View == "code";
 
-    // the docked chat outlines like the explorer and editor: purple while you're in it, white otherwise
+    // the docked chat uses a quiet neutral outline while focused, and a subtler one otherwise
     internal void CodeChat_FocusChanged(object s, DependencyPropertyChangedEventArgs e)
     {
-        if (CodeChat.Child is ChatPane p) p.Frame.BorderBrush = (Brush)FindResource(CodeChat.IsKeyboardFocusWithin ? "CodeStroke" : "CodeIdleStroke");
+        if (CodeChat.Child is ChatPane p) p.Frame.BorderBrush = (Brush)FindResource(CodeChat.IsKeyboardFocusWithin ? "GlassStroke" : "CodeIdleStroke");
     }
 
     // no tabs open: no divider either (it would sit right under the panel's edge, a double line)

@@ -12,13 +12,22 @@ namespace Ivo;
 // Backgrounds: "oled" (true black card), "aurora" (the Aurora theme's violet/cyan light), "clear" (just the logo, no card).
 public class Splash : Window
 {
-    readonly Action? reveal;
+    static readonly TimeSpan MinimumDuration = TimeSpan.FromMilliseconds(1800);
+    readonly bool autoFinish;
+    System.Diagnostics.Stopwatch? clock;
+    System.Windows.Threading.DispatcherTimer? finishTimer;
+    bool finishRequested, closing;
 
-    public static void Play(string style, Action? reveal = null) => new Splash(style, reveal).Show();
-
-    Splash(string style, Action? reveal)
+    public static Splash Play(string style, bool autoFinish = true)
     {
-        this.reveal = reveal;
+        var splash = new Splash(style, autoFinish);
+        splash.Show();
+        return splash;
+    }
+
+    Splash(string style, bool autoFinish)
+    {
+        this.autoFinish = autoFinish;
         WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
         Topmost = true; ShowInTaskbar = false; ShowActivated = false; Width = 560; Height = 280; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Title = "Ivo";
@@ -118,18 +127,50 @@ public class Splash : Window
 
         Loaded += (_, _) =>
         {
-            BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+            clock = System.Diagnostics.Stopwatch.StartNew();
+            BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)), HandoffBehavior.SnapshotAndReplace);
             sb.Begin(this);
-            // hold a moment on the finished logo, then hand over to the app and fade
-            var done = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(320)) { BeginTime = TimeSpan.FromMilliseconds(1650) };
-            done.CurrentTimeInvalidated += (_, _) => { };
-            var handed = false;
-            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1600) };
-            timer.Tick += (_, _) => { timer.Stop(); if (!handed) { handed = true; this.reveal?.Invoke(); } };
-            timer.Start();
-            done.Completed += (_, _) => Close();
-            BeginAnimation(OpacityProperty, done, HandoffBehavior.Compose);
+            if (autoFinish) Finish();
+            else FinishWhenReady();
         };
+    }
+
+    public void Finish()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(Finish)); return; }
+        finishRequested = true;
+        FinishWhenReady();
+    }
+
+    void FinishWhenReady()
+    {
+        var started = clock;
+        if (!finishRequested || closing || started == null) return;
+        var remaining = MinimumDuration - started.Elapsed;
+        if (remaining > TimeSpan.Zero)
+        {
+            if (finishTimer != null) return;
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = remaining };
+            finishTimer = timer;
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                finishTimer = null;
+                FadeOut();
+            };
+            timer.Start();
+            return;
+        }
+        FadeOut();
+    }
+
+    void FadeOut()
+    {
+        if (closing) return;
+        closing = true;
+        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(320));
+        fade.Completed += (_, _) => Close();
+        BeginAnimation(OpacityProperty, fade, HandoffBehavior.SnapshotAndReplace);
     }
 
     static void Anim(Storyboard sb, UIElement target, string prop, double from, double to, TimeSpan at, TimeSpan dur, IEasingFunction? ease)

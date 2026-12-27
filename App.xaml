@@ -4,14 +4,13 @@
              ThemeMode="Dark"
 >
     <Application.Resources>
-        <!-- code mode's panels: purple (90%) where you're working, dark grey elsewhere (set per theme in App.ApplyTheme) -->
-        <SolidColorBrush x:Key="CodeStroke" Color="#E6A78BFA" />
+        <!-- code mode's panels: a quiet outline when idle, a neutral glass outline while focused -->
         <SolidColorBrush x:Key="CodeIdleStroke" Color="#3A3A42" />
         <Style x:Key="CodePanel" TargetType="Border">
             <Setter Property="SnapsToDevicePixels" Value="True" />
             <Setter Property="BorderBrush" Value="{DynamicResource CodeIdleStroke}" />
             <Style.Triggers>
-                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource CodeStroke}" /></Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource GlassStroke}" /></Trigger>
             </Style.Triggers>
         </Style>
         <Color x:Key="A1">#7C5CFF</Color>
@@ -23,12 +22,14 @@
         <SolidColorBrush x:Key="Panel" Color="#0DFFFFFF" />
         <SolidColorBrush x:Key="Glass" Color="#14FFFFFF" />
         <SolidColorBrush x:Key="GlassStroke" Color="#1FFFFFFF" />
+        <SolidColorBrush x:Key="MarketplaceAccent" Color="#69C9C4" />
         <SolidColorBrush x:Key="Dim" Color="#8B8BA3" />
         <SolidColorBrush x:Key="Fg" Color="#E9E9F2" />
         <SolidColorBrush x:Key="InputBg" Color="#F00D0D16" />
         <SolidColorBrush x:Key="PopupBg" Color="#FA141420" />
         <SolidColorBrush x:Key="CodeBg" Color="#B005050C" />
         <SolidColorBrush x:Key="Backdrop" Color="#B3000000" />
+        <SolidColorBrush x:Key="SettingsNavBg" Color="#20202D" />
 
         <!-- Minimal theme switches: decorations hide, buttons and selections go flat (set by App.ApplyTheme) -->
         <Visibility x:Key="DecorVis">Visible</Visibility>
@@ -78,8 +79,9 @@
                         </DockPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentGrad}" />
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource MarketplaceAccent}" />
                                 <Setter TargetName="Track" Property="BorderThickness" Value="0" />
+                                <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource Fg}" />
                                 <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Slide" Storyboard.TargetProperty="X" To="18" Duration="0:0:0.14" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
                                 <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Slide" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.14" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
                             </Trigger>
@@ -92,6 +94,54 @@
 
         <!-- every on/off in the app is a switch, as in Settings -->
         <Style TargetType="CheckBox" BasedOn="{StaticResource ToggleSwitch}" />
+
+        <Style TargetType="Slider">
+            <Setter Property="Foreground" Value="{DynamicResource MarketplaceAccent}" />
+            <Setter Property="Background" Value="{DynamicResource Separator}" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid Background="Transparent" SnapsToDevicePixels="True">
+                            <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" IsTabStop="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" VerticalAlignment="Center" CornerRadius="2" Background="{DynamicResource MarketplaceAccent}" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb x:Name="Thumb" Width="14" Height="14" Background="{TemplateBinding Foreground}">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse Fill="{TemplateBinding Background}" Stroke="{DynamicResource PopupBg}" StrokeThickness="1" />
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" IsTabStop="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" VerticalAlignment="Center" CornerRadius="2" Background="{DynamicResource Separator}" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <Style x:Key="Group" TargetType="Border">
             <Setter Property="SnapsToDevicePixels" Value="True" />
@@ -127,6 +177,7 @@
         <Style x:Key="Segment" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Dim}" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -136,7 +187,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SegmentOn}" />
-                                <Setter Property="Foreground" Value="White" />
+                                <Setter Property="Foreground" Value="{DynamicResource Fg}" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource Fg}" />
@@ -191,12 +242,12 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="10" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Glass}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentGrad}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource GlassStroke}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.8" /></Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
@@ -239,10 +290,11 @@
             </Setter>
         </Style>
 
-        <!-- settings side panel item: icon + label, accent bar and tint when selected -->
+        <!-- settings side panel item: icon + label, neutral fill when selected -->
         <Style x:Key="NavItem" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Dim}" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Margin" Value="0,1" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -269,12 +321,12 @@
         <Style x:Key="NavGroup" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#A78BFA" />
+            <Setter Property="Foreground" Value="{DynamicResource Dim}" />
             <Setter Property="Margin" Value="10,10,0,4" />
         </Style>
         <Style x:Key="NavDivider" TargetType="Border">
             <Setter Property="Height" Value="1" />
-            <Setter Property="Background" Value="{DynamicResource GlassStroke}" />
+            <Setter Property="Background" Value="{DynamicResource Separator}" />
             <Setter Property="Margin" Value="10,12,10,0" />
         </Style>
 
@@ -283,6 +335,7 @@
             <Setter Property="Foreground" Value="{DynamicResource Fg}" />
             <Setter Property="Background" Value="{DynamicResource Glass}" />   <!-- a soft fill: a row of chips reads as buttons, not loose words -->
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
@@ -290,10 +343,10 @@
                             <ContentPresenter TextElement.FontSize="12" TextElement.Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#26FFFFFF" /></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#337C5CFF" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#AA7C5CFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Selection}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource GlassStroke}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -305,6 +358,7 @@
         <Style x:Key="Switch" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Dim}" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -314,8 +368,8 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Fg}" /></Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentGrad}" />
-                                <Setter Property="Foreground" Value="White" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Selection}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Fg}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -415,7 +469,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#AA7C5CFF" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource GlassStroke}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

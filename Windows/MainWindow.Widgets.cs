@@ -99,7 +99,7 @@ public class DeskWidget : Window
         else
         {
             card.SetResourceReference(Border.BackgroundProperty, "BoxBg"); card.SetResourceReference(Border.BorderBrushProperty, "GlassStroke");
-            MouseEnter += (_, _) => card.SetResourceReference(Border.BorderBrushProperty, "AccentGrad");
+            MouseEnter += (_, _) => card.SetResourceReference(Border.BorderBrushProperty, "GlassStroke");
             MouseLeave += (_, _) => card.SetResourceReference(Border.BorderBrushProperty, "GlassStroke");
         }
         Content = card;

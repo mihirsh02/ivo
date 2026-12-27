@@ -323,10 +323,21 @@ public partial class MainWindow
                 }
                 case "todo":
                 {
-                    var said = Planner.Run("todo", new JsonObject { ["action"] = "add", ["text"] = Arg("text") });
+                    var text = Arg("text").Trim();
+                    if (text == "") return ("Give the text to add.", null);
+                    var todo = TodoText.Parse(text);
+                    S.Todos.Add(todo);
+                    SaveSettings();
+                    DrawTodos();
                     SyncTodosSoon();
-                    if (Regex.Match(said, @"^Added \[(\w+)\]") is not { Success: true } id) return (said, null);
-                    return ("Added to your to-dos ✅", () => { Planner.Run("todo", new JsonObject { ["action"] = "remove", ["id"] = id.Groups[1].Value }); SyncTodosSoon(); });
+                    return ("Added to your to-dos ✅", () =>
+                    {
+                        TodoSync.Removed(S, todo);
+                        S.Todos.Remove(todo);
+                        SaveSettings();
+                        DrawTodos();
+                        SyncTodosSoon();
+                    });
                 }
                 case "habitdone":
                 {

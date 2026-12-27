@@ -125,8 +125,7 @@ public partial class ChatPane : UserControl
 
     public void SetActive(bool on, bool multi)
     {
-        if (on && multi) Frame.BorderBrush = new SolidColorBrush(Color.FromArgb(0x99, 0x7C, 0x5C, 0xFF));
-        else Frame.SetResourceReference(Border.BorderBrushProperty, "GlassStroke");
+        Frame.SetResourceReference(Border.BorderBrushProperty, on && multi ? "Selection" : "GlassStroke");
         ClosePane.Visibility = SplitPane.Visibility = multi && !Companion ? Visibility.Visible : Visibility.Collapsed;
         Header.Cursor = multi ? Cursors.SizeAll : Cursors.Arrow;
         Header.ToolTip = multi ? "Drag to move" : null;
@@ -218,8 +217,7 @@ public partial class ChatPane : UserControl
         if (Cfg == null) Chat.Provider = main.S.Providers.FirstOrDefault(p => p.Name == main.S.Provider)?.Name ?? main.S.Providers.FirstOrDefault()?.Name;
         TitleText.Text = c.Title;
         if (!Companion) main.UpdateIncognitoButton(); else IncogBtn.Visibility = Visibility.Collapsed;
-        Frame.BorderBrush = c.Incognito ? new SolidColorBrush(Color.FromArgb(0x88, 0x9C, 0x7C, 0xFF)) : null;
-        if (!c.Incognito) Frame.SetResourceReference(Border.BorderBrushProperty, "GlassStroke");
+        Frame.SetResourceReference(Border.BorderBrushProperty, c.Incognito ? "Selection" : "GlassStroke");
         main.CodeChat_FocusChanged(this, default);
         Log.Children.Clear(); sentBubbles.Clear(); shown.Clear();
         var empty = c.Messages.Count == 0;

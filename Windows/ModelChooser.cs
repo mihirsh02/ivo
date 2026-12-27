@@ -28,7 +28,8 @@ public class ModelChooser : StackPanel
         if (Split(main.S, value) is var (p, m)) { provider = p; model = m; }
         search.SetResourceReference(Control.ForegroundProperty, "Fg"); search.SetResourceReference(TextBox.CaretBrushProperty, "Fg");
         search.TextChanged += (_, _) => DrawModels();
-        main.SizeChanged += (_, _) => FitListsToWindow();
+        Loaded += (_, _) => main.SizeChanged += MainSizeChanged;
+        Unloaded += (_, _) => main.SizeChanged -= MainSizeChanged;
         search.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && search.Text.Trim() is { Length: > 0 } q) { e.Handled = true; Use(models.Items.OfType<ListBoxItem>().FirstOrDefault()?.Tag as string ?? q); } };
         var line = new Border { Height = 1 }; line.SetResourceReference(Border.BackgroundProperty, "GlassStroke");
         providerBox.Child = providers;
@@ -77,6 +78,8 @@ public class ModelChooser : StackPanel
         var bottom = field.TranslatePoint(new Point(0, field.ActualHeight), main).Y;
         list.MaxHeight = Math.Clamp(main.ActualHeight - bottom - 72, 80, 240);
     }
+
+    void MainSizeChanged(object? sender, SizeChangedEventArgs e) => FitListsToWindow();
 
     void Draw()
     {

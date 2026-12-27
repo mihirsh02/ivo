@@ -10,7 +10,7 @@
     <WindowChrome.WindowChrome>
         <!-- UseAeroCaptionButtons off: Ivo draws its own; on, Windows answers the top-right corner itself and paints its
              classic min/max/close and caption edge over ours -->
-        <WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
     <DockPanel LastChildFill="True">
@@ -71,7 +71,7 @@
 
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="56" />
+                <RowDefinition Height="44" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -84,6 +84,7 @@
                             <Setter Property="FontFamily" Value="{DynamicResource IconFont}" />
                             <Setter Property="FontSize" Value="11" />
                             <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="Button">
@@ -729,28 +730,48 @@
         <!-- ===== settings overlay ===== -->
         <Grid x:Name="SettingsPanel" Visibility="Collapsed" Margin="0,44,0,0">
             <Border Background="{DynamicResource Backdrop}" MouseLeftButtonDown="CloseSettings_Click" />
-            <Border x:Name="SettingsCard" CornerRadius="12" Background="{DynamicResource PopupBg}" BorderBrush="{DynamicResource GlassStroke}" BorderThickness="1">
-                <DockPanel>
-                    <!-- title bar -->
-                    <DockPanel DockPanel.Dock="Top" Margin="18,10,10,8">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Content="&#xE8BB;" FontSize="15" Click="CloseSettings_Click" ToolTip="Close (Esc)" />
-                        <TextBlock VerticalAlignment="Center" FontSize="14">
-                            <Run Text="Settings" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" />
-                        </TextBlock>
-                    </DockPanel>
-                    <Grid Margin="8,0,10,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="236" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <!-- side panel: sections, with counts -->
-                        <ScrollViewer VerticalScrollBarVisibility="Hidden" Margin="0,0,8,0">
-                            <StackPanel x:Name="Nav">
-                                <Grid Margin="4,0,8,8">
+            <Border x:Name="SettingsCard" Margin="34,16,34,16" MaxWidth="1320" MaxHeight="900" CornerRadius="12" Background="{DynamicResource PopupBg}" BorderBrush="{DynamicResource GlassStroke}" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="258" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" CornerRadius="12,0,0,12" Background="{DynamicResource SettingsNavBg}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0">
+                        <DockPanel Margin="12,14,10,10">
+                            <StackPanel DockPanel.Dock="Top">
+                                <Grid Margin="5,0,8,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="42" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="40" Height="40" CornerRadius="20" Background="{StaticResource AccentGrad}">
+                                        <TextBlock x:Name="SettingsAvatar" Text="I" FontSize="16" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
+                                        <TextBlock x:Name="SettingsAccountName" Text="Your profile" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" TextTrimming="CharacterEllipsis" />
+                                        <Button Style="{StaticResource GhostText}" Content="Edit profile" FontSize="11" Padding="0" MinWidth="0" MinHeight="0"
+                                                Foreground="{DynamicResource Dim}" HorizontalAlignment="Left" Click="EditProfile_Click">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="4,0,8,12">
                                     <TextBox x:Name="SettingsSearch" Padding="30,6,8,6" FontSize="12.5" TextChanged="SettingsSearch_Changed" />
                                     <TextBlock Text="&#xE721;" FontFamily="{DynamicResource IconFont}" FontSize="14" Foreground="{DynamicResource Dim}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="10,0,0,0" />
                                     <TextBlock x:Name="SettingsSearchHint" Text="Search settings" FontSize="12.5" Foreground="{DynamicResource Dim}" Opacity="0.7" IsHitTestVisible="False" VerticalAlignment="Center" Margin="30,0,0,0" />
                                 </Grid>
+                            </StackPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="Nav" Margin="0,0,8,0">
                                 <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="overview" Checked="Nav_Checked">
                                     <DockPanel><TextBlock x:Name="Countoverview" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Overview" /></DockPanel>
                                 </RadioButton>
@@ -761,106 +782,142 @@
                                     <DockPanel><TextBlock x:Name="Countassistant" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Blub" /></DockPanel>
                                 </RadioButton>
                                 <Border Style="{StaticResource NavDivider}" />
-                                <TextBlock Text="Models" Style="{StaticResource NavGroup}" />
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="providers" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countproviders" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="API keys" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="gateways" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countgateways" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Gateways" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="agents" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countagents" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="CLI tools" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="routing" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countrouting" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Routing" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="marketplace" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countmarketplace" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Marketplace" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="discover" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countdiscover" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Scan this PC" /></DockPanel>
-                                </RadioButton>
+                                <StackPanel Tag="nav-group">
+                                    <TextBlock Style="{StaticResource NavGroup}" Text="Models" />
+                                    <StackPanel Tag="nav-items" Visibility="Visible">
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="providers" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countproviders" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="API keys" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="gateways" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countgateways" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Gateways" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="agents" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countagents" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="CLI tools" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="routing" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countrouting" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Routing" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="marketplace" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countmarketplace" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Marketplace" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="discover" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countdiscover" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Scan this PC" /></DockPanel>
+                                        </RadioButton>
+                                    </StackPanel>
+                                </StackPanel>
                                 <Border Style="{StaticResource NavDivider}" />
-                                <TextBlock Text="Extend" Style="{StaticResource NavGroup}" />
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="subagents" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countsubagents" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Agents" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="skills" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countskills" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Skills" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="tools" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Counttools" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Tools (MCP)" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="connections" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countconnections" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Connections" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="prompts" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countprompts" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Prompts" /></DockPanel>
-                                </RadioButton>
+                                <StackPanel Tag="nav-group">
+                                    <TextBlock Style="{StaticResource NavGroup}" Text="Extend" />
+                                    <StackPanel Tag="nav-items" Visibility="Visible">
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="subagents" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countsubagents" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Agents" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="skills" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countskills" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Skills" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="tools" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Counttools" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Tools (MCP)" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="connections" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countconnections" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Connections" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="prompts" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countprompts" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Prompts" /></DockPanel>
+                                        </RadioButton>
+                                    </StackPanel>
+                                </StackPanel>
                                 <Border Style="{StaticResource NavDivider}" />
-                                <TextBlock Text="App" Style="{StaticResource NavGroup}" />
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="general" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countgeneral" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="General" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="calendar" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countcalendar" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Calendar" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="appearance" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countappearance" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Appearance" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="widgets" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countwidgets" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Widgets" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="chats" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countchats" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Chats" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="tasks" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Counttasks" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Tasks" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="usage" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countusage" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Usage" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="spending" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countspending" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Spending" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="shortcuts" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countshortcuts" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Keyboard shortcuts" /></DockPanel>
-                                </RadioButton>
+                                <StackPanel Tag="nav-group">
+                                    <TextBlock Style="{StaticResource NavGroup}" Text="App" />
+                                    <StackPanel Tag="nav-items" Visibility="Visible">
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="general" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countgeneral" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="General" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="calendar" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countcalendar" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Calendar" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="appearance" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countappearance" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Appearance" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="widgets" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countwidgets" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Widgets" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="chats" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countchats" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Chats" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="tasks" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Counttasks" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Tasks" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="usage" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countusage" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Usage" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="spending" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countspending" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Spending" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="shortcuts" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countshortcuts" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Keyboard shortcuts" /></DockPanel>
+                                        </RadioButton>
+                                    </StackPanel>
+                                </StackPanel>
                                 <Border Style="{StaticResource NavDivider}" />
-                                <TextBlock Text="Voice &amp; alerts" Style="{StaticResource NavGroup}" />
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="voice" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countvoice" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Voice &amp; dictation" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="notifications" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countnotifications" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Notifications &amp; sounds" /></DockPanel>
-                                </RadioButton>
+                                <StackPanel Tag="nav-group">
+                                    <TextBlock Style="{StaticResource NavGroup}" Text="Voice &amp; alerts" />
+                                    <StackPanel Tag="nav-items" Visibility="Visible">
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="voice" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countvoice" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Voice &amp; dictation" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="notifications" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countnotifications" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Notifications &amp; sounds" /></DockPanel>
+                                        </RadioButton>
+                                    </StackPanel>
+                                </StackPanel>
                                 <Border Style="{StaticResource NavDivider}" />
-                                <TextBlock Text="Privacy" Style="{StaticResource NavGroup}" />
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="lock" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countlock" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="App lock" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="identity" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countidentity" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Identity &amp; devices" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="privacy" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countprivacy" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Permissions" /></DockPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="data" Checked="Nav_Checked">
-                                    <DockPanel><TextBlock x:Name="Countdata" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Data &amp; storage" /></DockPanel>
-                                </RadioButton>
+                                <StackPanel Tag="nav-group">
+                                    <TextBlock Style="{StaticResource NavGroup}" Text="Privacy" />
+                                    <StackPanel Tag="nav-items" Visibility="Visible">
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="lock" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countlock" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="App lock" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="identity" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countidentity" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Identity &amp; devices" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="privacy" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countprivacy" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Permissions" /></DockPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="data" Checked="Nav_Checked">
+                                            <DockPanel><TextBlock x:Name="Countdata" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="Data &amp; storage" /></DockPanel>
+                                        </RadioButton>
+                                    </StackPanel>
+                                </StackPanel>
                                 <Border Style="{StaticResource NavDivider}" />
+                                <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="datahandling" Checked="Nav_Checked">
+                                    <DockPanel><TextBlock Text="Data handling" /></DockPanel>
+                                </RadioButton>
                                 <RadioButton Style="{StaticResource NavItem}" GroupName="Nav" Tag="about" Checked="Nav_Checked">
                                     <DockPanel><TextBlock x:Name="Countabout" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Dim}" /><TextBlock Text="About" /></DockPanel>
                                 </RadioButton>
-                            </StackPanel>
-                        </ScrollViewer>
-                        <!-- the section, centred in a large panel -->
-                        <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource Panel}" BorderThickness="0">   <!-- clearly darker than the settings frame, so its edge reads -->
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" MinHeight="64" BorderBrush="{DynamicResource GlassStroke}" BorderThickness="0,0,0,1">
+                            <DockPanel Margin="22,8,14,7">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Content="&#xE8BB;" FontFamily="{DynamicResource IconFont}" FontSize="14" Click="CloseSettings_Click" ToolTip="Close (Esc)" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="SectionTitle" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" />
+                                    <TextBlock x:Name="SectionHint" FontSize="11.5" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,2,12,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Row="1" Background="{DynamicResource PopupBg}" BorderThickness="0">
                             <ScrollViewer x:Name="SectionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
-                                <StackPanel MaxWidth="1000" Margin="28,24,28,28">
-                                    <TextBlock x:Name="SectionTitle" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" />
-                                    <TextBlock x:Name="SectionHint" FontSize="13" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,8,0,18" LineHeight="21" />
-                            <Grid>
+                                <StackPanel Width="{Binding ViewportWidth, ElementName=SectionScroll}" MaxWidth="900" HorizontalAlignment="Center" Margin="0,20,0,28">
+                            <Grid x:Name="SettingsSections" Margin="24,0">
                                 <!-- Overview: a card for each section -->
                                 <StackPanel x:Name="OverviewTab" Visibility="Collapsed">
                                     <UniformGrid x:Name="OverviewCards" Columns="4" Margin="-5,28,-5,0" />   <!-- four across: all twenty-one fit without scrolling -->
@@ -935,7 +992,7 @@
                                             <TextBlock x:Name="AddStatus" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock x:Name="AddedLabel" Text="ADDED PROVIDERS" Style="{StaticResource Label}" Margin="0,22,0,8" />
+                                    <TextBlock x:Name="AddedLabel" Text="ADDED PROVIDERS" Style="{StaticResource Label}" Margin="0,12,0,8" />
                                     <TextBlock x:Name="NoProviders" Text="None yet. Add one above." Foreground="{DynamicResource Dim}" FontSize="12" />
                                     <StackPanel x:Name="ProvidersList" />
                                     <Border Style="{StaticResource Group}" Margin="0,16,0,0">
@@ -1005,7 +1062,7 @@
 
                                 <!-- Agents: AI command-line tools -->
                                 <StackPanel x:Name="AgentsTab" Visibility="Collapsed">
-                                    <TextBlock Text="ADDED CLI TOOLS" Style="{StaticResource Label}" Margin="0,22,0,8" />
+                                    <TextBlock Text="ADDED CLI TOOLS" Style="{StaticResource Label}" Margin="0,12,0,8" />
                                     <TextBlock x:Name="NoAgents" Text="None yet." Foreground="{DynamicResource Dim}" FontSize="12" />
                                     <StackPanel x:Name="AgentsList" />
                                 </StackPanel>
@@ -1085,70 +1142,63 @@
 
                                 <StackPanel x:Name="MarketplaceTab" Visibility="Collapsed">
                                     <DockPanel Margin="0,4,0,10">
-                                        <Button DockPanel.Dock="Right" Content="Scan hardware" Padding="9,4" Margin="8,0,0,0" VerticalAlignment="Center" Click="MarketplaceHardwareScan_Click" />
-                                        <DockPanel LastChildFill="True">
-                                            <Border DockPanel.Dock="Right" CornerRadius="9" Padding="8,3" Margin="8,0,0,0" Background="#1A34D399"><TextBlock x:Name="MarketplaceViewBadge" Text="Discover" Foreground="#34D399" FontSize="10.5" /></Border>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="&#xE7B1;" FontFamily="{DynamicResource IconFont}" FontSize="17" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,9,0" />
-                                                <TextBlock Text="Ivo Marketplace" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </DockPanel>
+                                        <Grid x:Name="MarketplaceModeCards" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE719;" FontFamily="{DynamicResource IconFont}" FontSize="17" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,9,0" />
+                                            <TextBlock Text="Marketplace" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </DockPanel>
-                                    <TextBlock x:Name="MarketplaceHardwareSummary" FontSize="11" Margin="0,0,0,8" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" />
                                     <Border CornerRadius="10" Padding="10,2" Margin="0,0,0,10" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource GlassStroke}" BorderThickness="1">
-                                        <DockPanel LastChildFill="True">
-                                            <Button x:Name="MarketplaceFilterButton" DockPanel.Dock="Right" Content="&#xE71C;" FontFamily="{DynamicResource IconFont}" FontSize="15" Padding="9,5" Margin="6,0,0,0" ToolTip="Search filters" Click="MarketplaceFilters_Click" />
-                                            <TextBlock Text="&#xE721;" FontFamily="{DynamicResource IconFont}" FontSize="15" VerticalAlignment="Center" Foreground="{DynamicResource Dim}" Margin="1,0,9,0" />
-                                            <TextBox x:Name="MarketplaceSearch" MinWidth="180" Padding="2,8" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Fg}" CaretBrush="{DynamicResource Fg}" ToolTip="Search models, plugins, agents and more" TextChanged="MarketplaceSearch_Changed" />
-                                        </DockPanel>
+                                        <Grid>
+                                            <DockPanel LastChildFill="True">
+                                                <Button x:Name="MarketplaceFilterButton" DockPanel.Dock="Right" Content="&#xE71C;" FontFamily="{DynamicResource IconFont}" FontSize="14" Padding="8,5" Margin="4,0,0,0" ToolTip="Filters" Click="MarketplaceFilters_Click" />
+                                                <Button x:Name="MarketplaceSearchClear" DockPanel.Dock="Right" Content="&#xE711;" FontFamily="{DynamicResource IconFont}" FontSize="11" Padding="7,5" Margin="2,0,0,0" ToolTip="Clear search" Visibility="Collapsed" Click="MarketplaceSearchClear_Click" />
+                                                <TextBlock Text="&#xE721;" FontFamily="{DynamicResource IconFont}" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource Dim}" Margin="1,0,9,0" />
+                                                <TextBox x:Name="MarketplaceSearch" MinWidth="180" Padding="2,8" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Fg}" CaretBrush="{DynamicResource Fg}" ToolTip="Search models, plugins, agents and more" TextChanged="MarketplaceSearch_Changed" />
+                                            </DockPanel>
+                                            <TextBlock x:Name="MarketplaceSearchHint" Text="Search models, voices, plugins, agents…"
+                                                       FontSize="12" Foreground="{DynamicResource Dim}" IsHitTestVisible="False"
+                                                       VerticalAlignment="Center" Margin="32,0,64,0" />
+                                        </Grid>
                                     </Border>
                                     <Border x:Name="MarketplaceFiltersPanel" Visibility="Collapsed" CornerRadius="9" Padding="11,8" Margin="0,0,0,10" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource GlassStroke}" BorderThickness="1">
-                                        <CheckBox x:Name="MarketplaceLocalOnly" Content="Show local resources only" Foreground="{DynamicResource Fg}" Checked="MarketplaceFilter_Changed" Unchecked="MarketplaceFilter_Changed" />
+                                        <CheckBox x:Name="MarketplaceLocalOnly" Content="Local &amp; offline resources only" Foreground="{DynamicResource Fg}" Checked="MarketplaceFilter_Changed" Unchecked="MarketplaceFilter_Changed" />
                                     </Border>
-                                    <Grid x:Name="MarketplaceModeCards" Margin="0,0,0,12">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    </Grid>
-                                    <TextBlock Text="Browse categories" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" Margin="0,3,0,8" />
-                                    <WrapPanel x:Name="MarketplaceCategoriesPanel" Margin="0,0,0,9" />
-                                    <StackPanel x:Name="MarketplaceGenericNavigation">
-                                        <Border Height="1" Margin="0,0,0,12" Background="{DynamicResource GlassStroke}" />
-                                        <DockPanel Margin="0,0,0,5"><TextBlock x:Name="MarketplaceResultsCount" DockPanel.Dock="Right" Foreground="{DynamicResource Dim}" FontSize="12" VerticalAlignment="Center" /><TextBlock x:Name="MarketplaceResultsTitle" Text="Featured resources" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" /></DockPanel>
-                                    </StackPanel>
-                                    <StackPanel x:Name="MarketplaceModelBrowser" Visibility="Collapsed">
-                                        <DockPanel Margin="0,0,0,8">
-                                            <Border DockPanel.Dock="Right" CornerRadius="10" Padding="8,3" Background="{DynamicResource Glass}"><TextBlock Text="Model catalogue" FontSize="10.5" Foreground="{DynamicResource Dim}" /></Border>
-                                            <TextBlock Text="AI Models" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" />
-                                        </DockPanel>
-                                        <TextBlock Text="Choose where models run. Local models and configured cloud providers share one searchable catalogue." FontSize="11.5" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                        <Grid x:Name="MarketplaceSourceChoices" Margin="0,0,0,10">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        </Grid>
-                                        <DockPanel Margin="0,0,0,6"><TextBlock x:Name="MarketplaceCapabilityCount" DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" /><TextBlock Text="Model capabilities" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" /></DockPanel>
-                                        <TextBlock Text="Narrow results by known model metadata. Unknown capabilities are not assumed." FontSize="11" Foreground="{DynamicResource Dim}" Margin="0,0,0,7" />
-                                        <UniformGrid x:Name="MarketplaceCapabilityChoices" Columns="2" Margin="0,0,0,11" />
-                                        <Border Height="1" Margin="0,1,0,10" Background="{DynamicResource GlassStroke}" />
-                                        <DockPanel Margin="0,0,0,7"><TextBlock x:Name="MarketplaceRefineCount" DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" /><TextBlock Text="Refine results" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" /></DockPanel>
-                                        <WrapPanel Margin="0,0,0,7">
-                                            <Button Content="Filters" Padding="10,4" Margin="0,0,6,0" Click="MarketplaceFilters_Click" />
-                                            <ComboBox x:Name="MarketplaceSort" Width="210" Padding="8,4" SelectionChanged="MarketplaceSort_Changed" ToolTip="Sort model results" />
-                                        </WrapPanel>
-                                        <Border x:Name="MarketplaceModelFilters" Visibility="Collapsed" CornerRadius="10" Padding="12,8" Margin="0,0,0,8" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource GlassStroke}" BorderThickness="1">
-                                            <StackPanel>
-                                                <TextBlock Text="Catalogue filters" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" Margin="0,0,0,5" />
-                                                <CheckBox x:Name="MarketplaceCompatibleOnly" Content="Hide incompatible or unverified local models" Foreground="{DynamicResource Fg}" Checked="MarketplaceFilter_Changed" Unchecked="MarketplaceFilter_Changed" />
-                                                <TextBlock Text="Scan hardware first. Local downloadable models use Ivo's RAM and disk estimates; local providers without requirements remain unverified." TextWrapping="Wrap" FontSize="10.5" Foreground="{DynamicResource Dim}" Margin="0,5,0,0" />
+                                    <WrapPanel x:Name="MarketplaceCategoriesPanel" Margin="0,0,0,8" />
+                                    <Border x:Name="MarketplaceHardwareBanner" Visibility="Collapsed" CornerRadius="10" Padding="11,8" Margin="0,0,0,10" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource GlassStroke}" BorderThickness="1">
+                                        <DockPanel LastChildFill="True">
+                                            <Button DockPanel.Dock="Right" Content="Rescan PC" Padding="10,4" Margin="10,0,0,0" FontSize="11.5" VerticalAlignment="Center" Click="MarketplaceHardwareScan_Click" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="THIS PC" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Dim}" />
+                                                <TextBlock x:Name="MarketplaceHardwareSummary" FontSize="11.5" Margin="0,2,0,0" Foreground="{DynamicResource Fg}" TextWrapping="Wrap" />
                                             </StackPanel>
-                                        </Border>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                            <Button Content="Apply selection" Padding="12,5" Margin="0,0,7,0" Click="MarketplaceApply_Click" />
-                                            <Button Content="Reset all" Padding="12,5" Click="MarketplaceReset_Click" />
-                                        </StackPanel>
-                                        <TextBlock Text="Current selection" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" Margin="0,0,0,5" />
-                                        <TextBlock x:Name="MarketplaceSelectionSummary" FontSize="11" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                                        <Border Height="1" Margin="0,0,0,10" Background="{DynamicResource GlassStroke}" />
-                                        <DockPanel Margin="0,0,0,4"><TextBlock Text="Live model results" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" /><TextBlock x:Name="MarketplaceModelResultsCount" FontSize="11" Foreground="{DynamicResource Dim}" HorizontalAlignment="Right" /></DockPanel>
-                                        <TextBlock Text="Results come from configured providers and Ivo's downloadable local catalogue; unsupported marketplace metadata is not fabricated." FontSize="10.5" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,0,0,5" />
+                                        </DockPanel>
+                                    </Border>
+                                    <StackPanel x:Name="MarketplaceModelBrowser" Visibility="Collapsed" Margin="0,0,0,8">
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid x:Name="MarketplaceSourceChoices" Grid.Column="0" VerticalAlignment="Center">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            </Grid>
+                                            <ComboBox x:Name="MarketplaceFilterChoice" Grid.Column="2" MinWidth="112" Padding="8,5" Margin="8,0,6,0" VerticalAlignment="Center" SelectionChanged="MarketplaceFilterChoice_Changed"
+                                                      ToolTip="All lists every model; Compatible keeps cloud models and local downloads that pass the hardware estimate; Relevant shows configured providers and compatible local downloads." />
+                                            <ComboBox x:Name="MarketplaceSort" Grid.Column="3" MinWidth="92" Padding="8,5" Margin="0,0,6,0" VerticalAlignment="Center" SelectionChanged="MarketplaceSort_Changed"
+                                                      ToolTip="Name sorts alphabetically. Size and Speed use Ivo's local model estimates; cloud models without estimates appear last." />
+                                            <Button Grid.Column="4" Content="Reset" Padding="10,5" VerticalAlignment="Center" Click="MarketplaceReset_Click" />
+                                        </Grid>
                                     </StackPanel>
+                                    <DockPanel Margin="0,2,0,8">
+                                        <TextBlock x:Name="MarketplaceResultsCount" DockPanel.Dock="Right" Foreground="{DynamicResource Dim}" FontSize="11.5" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="MarketplaceResultsTitle" Text="Discover resources" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" VerticalAlignment="Center" />
+                                    </DockPanel>
                                     <StackPanel x:Name="MarketplaceResults" />
                                 </StackPanel>
 
@@ -1228,7 +1278,7 @@
                                     </Border>
                                 </StackPanel>
 
-                                <!-- Privacy: what Ivo and web pages may use, and how data is handled -->
+                                <!-- Privacy: what Ivo and web pages may use -->
                                 <StackPanel x:Name="PrivacyTab" Visibility="Collapsed">
                                     <Border Style="{StaticResource Group}">
                                         <StackPanel>
@@ -1261,9 +1311,13 @@
                                             </CheckBox>
                                         </StackPanel>
                                     </Border>
+                                </StackPanel>
+
+                                <StackPanel x:Name="DataHandlingTab" Visibility="Collapsed">
                                     <Border Style="{StaticResource Group}">
                                         <StackPanel>
                                             <TextBlock Text="How Ivo handles your data" Style="{StaticResource GroupTitle}" />
+                                            <TextBlock Style="{StaticResource Help}" Text="What stays on this PC, how it is protected, and what leaves only when you choose." />
                                             <TextBlock Foreground="{DynamicResource Fg}" FontSize="12" TextWrapping="Wrap" LineHeight="21"
                                                        Text="•  API keys are encrypted with your Windows account; other users of this PC can&apos;t read them.&#x0a;•  With the app lock on, chats, the Inbox, to-dos, memories, starred replies, projects, the knowledge index, the activity log and API keys are also encrypted with your PIN or password, and backups are sealed with it.&#x0a;•  While Ivo is locked, nothing shows: not the window, the companion, quick capture, screenshots or what notifications are about.&#x0a;•  Messages go only to the provider or agent you pick for a chat. Ivo has no servers and sends no usage data.&#x0a;•  Keys, passwords and card numbers in a message are hidden from cloud models (above). Local-only chats never leave this PC.&#x0a;•  Text from web pages and tools is treated as data, not instructions; after reading it, changes ask you first.&#x0a;•  Every change an agent makes is written to the activity log (above), with secrets masked.&#x0a;•  MCP servers and skills ask before they&apos;re first used, and again if they change. MCP servers can run sandboxed.&#x0a;•  Spending limits and the expensive-model warning ask before a costly request (Settings → Spending).&#x0a;•  Incognito chats are never saved and don&apos;t use or add to memory.&#x0a;•  Scan this PC only reads files and checks local ports; nothing it finds leaves this PC.&#x0a;•  Agents (Claude Code, Copilot…) keep their own sign-ins; Ivo never reads them.&#x0a;•  Spotify lyrics come from LRCLIB (lrclib.net): only the song&apos;s name, artist, album and length are sent, for the lyrics in the Spotify panel, the line being sung in the title bar&apos;s island, and lyrics Ivo&apos;s chat shows when you ask.&#x0a;•  Ivo&apos;s own chat works offline. A word or message she doesn&apos;t know, and songs or artists you ask about, are looked up on free public services (dictionaryapi.dev, Urban Dictionary, DuckDuckGo, Wikipedia): only that word or subject is sent, and what she learns stays on this PC.&#x0a;•  YouTube in Ivo&apos;s chat reads channels&apos; public feeds (youtube.com) with no account; the channels you follow stay on this PC. Reddit uses its official read-only API with an app id you make yourself (no Reddit sign-in); only the subreddit you ask about is sent.&#x0a;•  Webhooks post only the events you pick (a reminder&apos;s words, a task&apos;s result, the briefing, a finished focus session) to the addresses you add; nothing else goes there.&#x0a;•  Text from screen reads the area you pick with Windows&apos; own text recognition, on this PC; the text goes only to your clipboard.&#x0a;•  Notes are kept on this PC (sealed with the app lock like your chats).&#x0a;•  Portal connects two Ivos directly and encrypts everything end to end; no server of Ivo&apos;s is involved. A public address-lookup server (STUN, by Google or Cloudflare) only tells each PC its own internet address, and the joiner&apos;s reply comes back through public message relays (ntfy.sh and the Nostr relays relay.primal.net, nos.lol and relay.damus.io), encrypted with a key that is only in the invite, into a mailbox with a random name. Contacts share only such a mailbox and key, to ring each other. Chats, stickers, pictures and statuses go through the same relays, sealed with the thread&apos;s key (files through ntfy.sh only). While the app runs it tells the Nostr relays once a minute that you&apos;re here, under a scrambled name only your contacts can work out, so they see you online and when you were last seen; Invisible sends nothing; groups hand their key to each member sealed for them alone. Ask Ivo in a Portal uses your own model; nothing of your keys or chats is shared, only the lines you send." />
                                         </StackPanel>
@@ -1395,7 +1449,7 @@
                                 <!-- About -->
                                 <!-- About: a centred column. Logo and name, one line on what it is, the details as a quiet table, credits. -->
                                 <StackPanel x:Name="AboutTab" Visibility="Collapsed" MaxWidth="520" HorizontalAlignment="Center" Margin="0,18,0,0">
-                                    <Image RenderOptions.BitmapScalingMode="HighQuality" Source="/Assets/ivo.ico" Width="72" Height="72" HorizontalAlignment="Center" />
+                                    <Image x:Name="AboutLogo" RenderOptions.BitmapScalingMode="HighQuality" Width="72" Height="72" HorizontalAlignment="Center" />
                                     <TextBlock Text="Ivo" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" HorizontalAlignment="Center" Margin="0,12,0,0" />
                                     <Border x:Name="AboutPill" CornerRadius="10" Padding="10,2,10,3" Margin="0,10,0,0" HorizontalAlignment="Center" BorderThickness="1" BorderBrush="{DynamicResource GlassStroke}" Background="{DynamicResource Glass}">
                                         <TextBlock x:Name="AboutVersion" FontSize="12.5" Foreground="{DynamicResource Fg}" />
@@ -1921,11 +1975,12 @@
                                     <StackPanel x:Name="McpList" />
                                 </StackPanel>
                             </Grid>
+                            <StackPanel x:Name="SettingsSearchResults" Visibility="Collapsed" Margin="24,0,24,28" />
                                 </StackPanel>
                             </ScrollViewer>
                         </Border>
                     </Grid>
-                </DockPanel>
+                </Grid>
             </Border>
         </Grid>
         <!-- ===== web page popup (provider usage & billing): an embedded Edge view, sign-ins are remembered ===== -->

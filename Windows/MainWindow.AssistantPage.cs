@@ -19,6 +19,8 @@ public partial class MainWindow
         AssistantCard.Children.Add(SectionCard("🎭", "#F472B6", "Personality", "How she talks: pick a vibe, or describe her in your own words", null, PersonalityPicker()));
         AssistantCard.Children.Add(SectionCard("🧠", "#A78BFA", "Smarter chat", "A language model on this PC writes her replies; her brain still does the actions and knows the app",
             ("How to train your own model", ModelGuide), SmarterChatRow()));
+        AssistantCard.Children.Add(SectionCard("🌐", "#22D3EE", "Blub's model choice", "Choose which model writes Blub's replies. Blub's brain still handles actions and exact answers.",
+            null, BlubModelChoiceRow()));
         AssistantCard.Children.Add(SectionCard("💭", "#22D3EE", "Memory", "Words she looked up, what you meant, and what you taught her", null, IvoLearntList()));
         AssistantCard.Children.Add(SectionCard("🧩", "#FB923C", "Packs", "Add to how she talks, what she knows and how she looks", null, PackTiles()));
 
@@ -43,8 +45,11 @@ public partial class MainWindow
     {
         var face = new Border { Width = 64, Height = 64, CornerRadius = new CornerRadius(32), BorderThickness = new Thickness(2), BorderBrush = Shell.B("#80A78BFA"), Margin = new Thickness(0, 0, 18, 0) };
         try { face.Background = new ImageBrush(new System.Windows.Media.Imaging.BitmapImage(new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "blub.png")))) { Stretch = Stretch.UniformToFill }; } catch { }
-        var brain = !S.SmarterChat || !IvoModel.Ready ? "her own brain (Smarter chat is off)"
+        var brain = !S.SmarterChat || !IvoModel.Ready ? "her offline brain"
                   : IvoModel.File == IvoModel.Default ? "the standard model" : "your own model";
+        if (S.BlubOnlineEnabled && ModelChooser.Split(S, S.BlubOnlineModel) is { } online
+            && (online.Item1 != Router.Name || S.AutoOn) && online.Item2 != "")
+            brain += $" + {online.Item2}";
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Strong("Blub", 20), Faint($"Your assistant · replies by {brain}") } };
         var meet = new Button { Content = "Meet Blub again", Style = (Style)FindResource("Shimmer"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Blub introduces herself, like on first launch" };
         meet.Click += (_, _) => IvoIntro_Click(meet, new RoutedEventArgs());
@@ -54,7 +59,7 @@ public partial class MainWindow
         var top = new DockPanel();
         DockPanel.SetDock(face, Dock.Left); DockPanel.SetDock(buttons, Dock.Right);
         top.Children.Add(face); top.Children.Add(buttons); top.Children.Add(words);
-        var card = new Border { Style = (Style)FindResource("Group"), Padding = new Thickness(22, 18, 22, 18), Margin = new Thickness(0, 0, 0, 0), Child = top };
+        var card = new Border { Style = (Style)FindResource("Group"), Padding = new Thickness(22, 18, 22, 18), Margin = new Thickness(0, 0, 0, 14), Child = top };
         card.Background = new LinearGradientBrush(Color.FromArgb(0x33, 0x8B, 0x7C, 0xFF), Color.FromArgb(0x10, 0x22, 0xD3, 0xEE), 0);
         return card;
     }

@@ -151,6 +151,35 @@ public static class Journal
         Save();
     }
 
+    static readonly HashSet<string> RecallWords = new("about concerning discussed earlier have i last me mention mentioned my previously recall remember remind said talk talked tell the we what you".Split(' '));
+    static bool IsRecallRequest(string said) =>
+        Regex.IsMatch(said, @"(?i)\b(remind me|what did (?:i|we) (?:say|tell|talk|discuss)|what have (?:i|we) (?:said|told|talked|discussed)|do you remember what|can you recall)\b");
+    public static string? RecallConversation(string query, string currentMessage)
+    {
+        if (!On) return null;
+        var topics = Topics(query).Where(w => !RecallWords.Contains(w)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var current = currentMessage.Length > 160 ? currentMessage[..160] : currentMessage;
+        var skipCurrent = currentMessage.Length >= 8 && !currentMessage.StartsWith('/');
+        string? found = null;
+        var best = 0;
+        foreach (var (_, day) in Days.Reverse())
+            for (var i = day.Said.Count - 1; i >= 0; i--)
+            {
+                var said = day.Said[i];
+                if (skipCurrent && string.Equals(said.Trim(), current.Trim(), StringComparison.OrdinalIgnoreCase)) { skipCurrent = false; continue; }
+                if (IsRecallRequest(said)) continue;
+                if (topics.Count == 0)
+                {
+                    if (Topics(said).Any()) return said;
+                    continue;
+                }
+                var score = Topics(said).Count(topics.Contains);
+                if (score <= best) continue;
+                found = said; best = score;
+            }
+        return found;
+    }
+
     // ponytail: word-count summary, a model-written one if it ever reads too flat
     public static string Summary(List<string> said)
     {

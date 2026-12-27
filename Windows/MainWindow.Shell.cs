@@ -504,6 +504,7 @@ public partial class MainWindow
     public void ShowWindow()
     {
         if (closed) return;
+        if (!initialized) { showWhenReady = true; return; }
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();

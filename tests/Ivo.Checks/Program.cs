@@ -121,8 +121,12 @@ bool Throws(Action a) { try { a(); return false; } catch { return true; } }
     var hardware = new HardwareSnapshot(16L * 1024 * 1024 * 1024, 8, 100L * 1024 * 1024 * 1024);
     var ok = HardwareCompatibility.Evaluate(hardware, new(8L * 1024 * 1024 * 1024, 10L * 1024 * 1024 * 1024));
     var no = HardwareCompatibility.Evaluate(hardware, new(32L * 1024 * 1024 * 1024, 10L * 1024 * 1024 * 1024));
+    var lowCores = HardwareCompatibility.Evaluate(hardware, new(1, 1, RequiredCores: 12));
+    var noHeadroom = HardwareCompatibility.Evaluate(hardware, new(15L * 1024 * 1024 * 1024, 1));
     Check("hardware compatibility accepts conservative estimates", ok.Compatible && ok.Reasons.Count == 1);
     Check("hardware compatibility rejects insufficient memory", !no.Compatible && no.Reasons.Any(x => x.Contains("memory")));
+    Check("hardware compatibility reserves memory for the system", !noHeadroom.Compatible && noHeadroom.Reasons.Any(x => x.Contains("memory")));
+    Check("hardware compatibility rejects models above the CPU estimate", !lowCores.Compatible && lowCores.Reasons.Any(x => x.Contains("CPU")));
     Check("hardware compatibility does not claim unknown GPU support", !HardwareCompatibility.Evaluate(hardware, new(1, 1, 1, true)).Compatible);
 }
 
@@ -256,6 +260,11 @@ var fri = TodoText.Parse("Pay rent friday", mon);
 Check("quick add: weekday, no time", fri.Due == new DateTime(2026, 11, 6) && !fri.DueTime && fri.Text == "Pay rent");
 var gym = TodoText.Parse("Gym every weekday", mon);
 Check("quick add: repeat starts today", gym.Repeat == "weekdays" && gym.Due == mon.Date && gym.Text == "Gym");
+var detailedTodo = TodoText.Parse("Plan launch tomorrow 6pm !high #release ~Work every week", mon);
+Check("quick add: structured preview fields parse together",
+    detailedTodo.Text == "Plan launch" && detailedTodo.Due == new DateTime(2026, 11, 3, 18, 0, 0)
+    && detailedTodo.DueTime && detailedTodo.Priority == 3 && detailedTodo.Tags.SequenceEqual(["release"])
+    && detailedTodo.List == "Work" && detailedTodo.Repeat == "weekly");
 Check("repeat: weekdays skip the weekend", TodoText.NextDue(new Todo { Repeat = "weekdays", Due = new DateTime(2099, 1, 2) }) == new DateTime(2099, 1, 5));   // a Friday → Monday
 Check("quick add: plain text stays", TodoText.Parse("Buy milk", mon) is { Text: "Buy milk", Due: null, Priority: 0 });
 
@@ -531,11 +540,137 @@ if (online)   // uses the real relays: IVO_CHECKS_OFFLINE=1 skips it
     IvoMind.Memory.Words.Remove("mad"); IvoMind.Memory.Words.Remove("heylol");
     var sorry = new IvoMind("");
     Check("ivo: says sorry when you're upset with her", new[] { "i am mad at you", "you are not nice to me", "you are mean" }.All(x => new IvoMind("").Reply(x).Text is var r && (r.Contains("orry") || r.Contains("messed up"))));
+    var crying = new IvoMind("").Reply("i am crying");
+    Check("ivo: crying is not autocorrected away and gets a caring reply",
+        IvoMind.Words("i am crying").Contains("crying") && IvoMood.Read("i am crying") == Mood.Sad
+        && !crying.Lost && (crying.Text.Contains("sorry", StringComparison.OrdinalIgnoreCase)
+            || crying.Text.Contains("here with you", StringComparison.OrdinalIgnoreCase)
+            || crying.Text.Contains("tell me", StringComparison.OrdinalIgnoreCase)
+            || crying.Text.Contains("listening", StringComparison.OrdinalIgnoreCase)
+            || crying.Text.Contains("step at a time", StringComparison.OrdinalIgnoreCase)));
+    Check("ivo: recognizes varied grief language",
+        new IvoMind("").Reply("i feel devastated").Lost == false
+        && new IvoMind("").Reply("i am in tears").Lost == false
+        && new IvoMind("").Reply("i feel disappointed").Lost == false
+        && new IvoMind("").Reply("i am terrified").Lost == false
+        && new IvoMind("").Reply("i feel grateful").Lost == false
+        && IvoMood.Read("i am grieving") == Mood.Sad
+        && IvoMood.Read("i am terrified") == Mood.Stressed);
+    IvoMind.LookupOverride = _ => Task.FromResult<string?>(null);
+    var searchedPhrases = new List<string>();
+    IvoMind.FindOverride = query =>
+    {
+        searchedPhrases.Add(query);
+        return Task.FromResult<(string Say, string More)?>(query == "quarnix veldt" ? ("A useful new detail.", "More context.") : null);
+    };
+    var searched = new IvoMind("").ReplyAsync("quarnix veldt").GetAwaiter().GetResult();
+    var remembered = new IvoMind("").Reply("quarnix veldt");
+    var personal = new IvoMind("").ReplyAsync("i found quarnix in my notes").GetAwaiter().GetResult();
+    Check("ivo: searches and remembers unfamiliar public sentences without searching personal text",
+        !searched.Lost && searched.Text == "A useful new detail."
+        && IvoMind.Memory.Facts.ContainsKey(IvoMemory.Key("quarnix veldt"))
+        && !remembered.Lost && remembered.Text == searched.Text
+        && personal.Text.Length > 0 && searchedPhrases.SequenceEqual(new[] { "quarnix veldt" }));
+    IvoMind.FindOverride = null;
+    IvoMind.LookupOverride = w => Task.FromResult<string?>(w == "glorpish" ? "feeling happy and excited" : null);
+    var learnedWordReply = new IvoMind("").ReplyAsync("glorpish").GetAwaiter().GetResult();
+    Check("ivo: learns a new word's meaning as a response for that phrase",
+        !learnedWordReply.Lost && IvoMind.Memory.Phrases.ContainsKey(IvoMemory.Key("glorpish"))
+        && !new IvoMind("").Reply("glorpish").Lost);
+    IvoMind.Memory.Phrases.Remove(IvoMemory.Key("glorpish"));
+    IvoMind.Memory.Words.Remove("glorpish");
+    IvoMind.LookupOverride = null;
+    var repeatedChat = new IvoMind("");
+    var repeatedReplies = Enumerable.Range(0, 8).Select(_ => repeatedChat.Reply("how are you").Text).ToArray();
+    Check("ivo: repeated offline chat varies without immediate repeats",
+        repeatedReplies.Distinct().Count() >= 3
+        && repeatedReplies.Zip(repeatedReplies.Skip(1), (left, right) => left != right).All(x => x));
+    var repeatedDistress = new IvoMind("");
+    var distressReplies = Enumerable.Range(0, 8).Select(_ => repeatedDistress.Reply("i am crying").Text).ToArray();
+    Check("ivo: repeated distress messages get varied caring replies",
+        distressReplies.Distinct().Count() >= 4
+        && distressReplies.Zip(distressReplies.Skip(1), (left, right) => left != right).All(x => x));
     var blubIdentity = new IvoMind("").Reply("who are you").Text;
     Check("ivo: identity names Blub and distinguishes her from the app", blubIdentity.Contains("I'm Blub") && !blubIdentity.Contains("I'm Ivo"));
+    var blubGender = new IvoMind("").Reply("do you have a gender").Text;
+    Check("ivo: Blub describes a gender-neutral identity", blubGender.Contains("don't have a gender") && blubGender.Contains("I'm Blub"));
     Check("ivo: greeting names Blub", IvoMind.Hello("").Contains("I'm Blub"));
     var blubName = new IvoMind("").Reply("why are you called blub").Text;
     Check("ivo: name question identifies Blub", blubName.Contains("Blub") && !blubName.Contains("I'm Ivo"));
+    var listen = new IvoMind("").Reply("are you willing to listen to me");
+    Check("ivo: willingness to listen isn't mistaken for a Portal call", listen.Text.Contains("here to listen") && !listen.Text.Contains("Calls 📞"));
+    var careerMind = new IvoMind("");
+    var career = careerMind.Reply("do you recommend career as a chiropractor");
+    Check("ivo: a career question isn't mistaken for feeling lost", career.Text.Contains("patient-facing") && !career.Text.Contains("whole map"));
+    var careerFollowUp = careerMind.Reply("what do you think about it");
+    Check("ivo: follow-up remembers the career being discussed", careerFollowUp.Text.Contains("career as chiropractor"));
+    var restoredCareer = new IvoMind("");
+    restoredCareer.Heard(true, "do you recommend career as a chiropractor");
+    var restoredFollowUp = restoredCareer.Reply("what do you think about it");
+    Check("ivo: chat context is rebuilt from the saved conversation", restoredFollowUp.Text.Contains("career as chiropractor"));
+    var clearedCareer = IvoChatView.FreshMind(careerMind, "");
+    Check("ivo: clearing a chat drops active topic context",
+        !clearedCareer.Reply("are you willing to listen to me").Text.Contains("chiropractor", StringComparison.OrdinalIgnoreCase));
+    var journalOn = Journal.On;
+    Journal.On = true;
+    const string savedCareer = "I'm considering a career as a chiropractor in the glimmerstech field.";
+    Journal.Note(savedCareer);
+    var careerRecall = new IvoMind("").Reply("what did I tell you about the glimmerstech career as a chiropractor?");
+    var generalCareerRecall = new IvoMind("").Reply("what did we talk about?");
+    Check("ivo: old topics are recalled from Journal only when asked",
+        careerRecall.Text.Contains(savedCareer) && generalCareerRecall.Text.Contains(savedCareer));
+    Journal.On = journalOn;
+    const string feelingQuestion = "do you remember what i told you about how i feel?";
+    var feelingMind = new IvoMind("");
+    feelingMind.Heard(true, "I've been feeling overwhelmed about my work presentation.");
+    var feelingRecall = feelingMind.Reply(feelingQuestion);
+    Check("ivo: remembers a feeling from this chat", feelingRecall.Text.Contains("overwhelmed") && feelingRecall.Text.Contains("work presentation")
+        && !feelingRecall.Text.Contains("Settings → Profile"));
+    var variedFeelingQuestions = new[]
+    {
+        "how was i feeling earlier?",
+        "did i tell you i was anxious?",
+        "what did i say about my mood?",
+        "can you recall how i was doing?",
+    };
+    Check("ivo: varied wording recalls the same chat feeling",
+        variedFeelingQuestions.All(question => feelingMind.Reply(question).Text.Contains("overwhelmed")));
+    Check("ivo: an ordinary feeling statement isn't treated as a recall question",
+        new IvoMind("").Reply("i feel overwhelmed").Text != "I don't see you mention how you were feeling earlier in this chat. Want to tell me now? 💜");
+    var reopenedFeelingMind = new IvoMind("");
+    reopenedFeelingMind.Heard(true, "I've been feeling overwhelmed about my work presentation.");
+    reopenedFeelingMind.Heard(false, "That sounds like a lot to carry 💜");
+    var reopenedFeelingRecall = reopenedFeelingMind.Reply(feelingQuestion);
+    Check("ivo: feeling context survives reopening a saved chat", reopenedFeelingRecall.Text.Contains("overwhelmed"));
+    var marriageMind = new IvoMind("");
+    var wifeReply = marriageMind.Reply("will you be my wife");
+    var happilyReply = marriageMind.Reply("then we live happily");
+    var marryReply = marriageMind.Reply("would you marry me");
+    var rejectionReply = marriageMind.Reply("is that a rejection?");
+    Check("ivo: relationship proposals get a clear, gender-neutral boundary",
+        IvoMind.Words("will you be my wife").Contains("wife")
+        && wifeReply.Text.Contains("can't marry") && happilyReply.Text.Contains("can't share a life")
+        && marryReply.Text.Contains("can't marry") && rejectionReply.Text.Contains("not no to talking")
+        && wifeReply.Exact && rejectionReply.Exact);
+    var variedRejectionMind = new IvoMind("");
+    variedRejectionMind.Reply("will you be my wife");
+    Check("ivo: varied rejection wording uses the relationship context",
+        variedRejectionMind.Reply("so does that mean no?").Text.Contains("not no to talking"));
+    var reopenedMarriageMind = new IvoMind("");
+    reopenedMarriageMind.Heard(true, "would you marry me");
+    reopenedMarriageMind.Heard(false, "I can't marry or be a romantic partner, but I'm happy to be your friend.");
+    Check("ivo: relationship context survives reopening a saved chat",
+        reopenedMarriageMind.Reply("is that a rejection?").Text.Contains("not no to talking"));
+    var clarificationMind = new IvoMind("");
+    clarificationMind.Heard(false, "I can help you with that.");
+    Check("ivo: general follow-ups refer to the last assistant reply",
+        clarificationMind.Reply("what did you mean by that?").Text.Contains("I can help you with that."));
+    Check("ivo: says honestly when no feeling was shared in this chat",
+        new IvoMind("").Reply(feelingQuestion).Text.Contains("earlier in this chat"));
+    var careerDistress = new IvoMind("").Reply("i feel lost in my career");
+    Check("ivo: career distress still gets a caring response", !careerDistress.Lost && !careerDistress.Text.Contains("Calls 📞"));
+    var company = new IvoMind("").Reply("do you like my company");
+    Check("ivo: company question doesn't get an invented generic opinion", company.Text.Contains("place you work") && company.Text.Contains("keeping you company"));
     Check("ivo: \"what are you saying\" isn't \"who are you\"", !new IvoMind("").Reply("what are you saying").Text.Contains("I'm Blub"));
     Check("ivo: still upset after her sorry, she doesn't ask again", new IvoMind("").Reply("you cannot make it better") is { Lost: false } up && !up.Text.Contains("what did I do"));
     Check("ivo: \"what?\" isn't looked up", sorry.Reply("what").About == null && sorry.Reply("huh?").About == null);
@@ -576,6 +711,23 @@ Check("ivo: hands a task to a named agent or skill",
     && IvoChatView.HandOffFor("/agent general find three cafes near me") is ("general", null, "find three cafes near me")
     && IvoChatView.HandOffFor("/skill no-such-skill do it") == null && IvoChatView.HandOffFor("ask the nobody agent to help") == null
     && IvoChatView.HandOffFor("how are you today") == null);
+var lostBlubAnswer = new IvoMind.Answer("I don't know that one.", Lost: true);
+Check("ivo: selected Blub model is opt-in and writes conversational replies, not actions or exact answers",
+    !new Settings().BlubOnlineEnabled && new Settings().BlubOnlineModel == ""
+    && !IvoChatView.ShouldUseBlubModel(lostBlubAnswer, false, "OpenAI", "gpt-4o")
+    && !IvoChatView.ShouldUseBlubModel(lostBlubAnswer, true, "OpenAI", "")
+    && IvoChatView.ShouldUseBlubModel(new IvoMind.Answer("Hello", Chat: true), true, "OpenAI", "gpt-4o")
+    && IvoChatView.ShouldUseBlubModel(lostBlubAnswer, true, "OpenAI", "gpt-4o")
+    && !IvoChatView.ShouldUseBlubModel(new IvoMind.Answer("Reminder set", Do: new IvoAction("reminder", [])), true, "OpenAI", "gpt-4o")
+    && !IvoChatView.ShouldUseBlubModel(new IvoMind.Answer("It's 2 PM", Exact: true), true, "OpenAI", "gpt-4o"));
+var modelContextMind = new IvoMind("");
+modelContextMind.Heard(true, "I am thinking about a new job.");
+modelContextMind.Heard(false, "What kind of work are you considering?");
+var modelContext = modelContextMind.ModelHistory("maybe a chiropractor");
+Check("ivo: selected model receives recent chat context and Blub's voice guidance",
+    modelContext.Count == 3 && modelContext[0].Role == "user" && modelContext[1].Role == "assistant"
+    && modelContext[2].Role == "user" && modelContext[^1].Text.Contains("maybe a chiropractor")
+    && modelContextMind.ModelSystemPrompt(new IvoMind.Answer("Career context")).Contains("Career context"));
 
 // Recently deleted: restorable for 15 days, then gone
 Check("contacts: 15 days to restore", new PortalContact { Removed = DateTime.Now.AddDays(-1) } is { DaysLeft: 14, Expired: false }
@@ -617,7 +769,10 @@ if (online)   // uses the real relays: IVO_CHECKS_OFFLINE=1 skips it
     // moods, context and looking things up
     IvoMind.LookupOverride = w => Task.FromResult<string?>(w == "heyyoo" ? "a casual way to say hello" : null);
     // a one-word reaction is answered from what the word means; the word is kept, but not "this message means a greeting"
-    Check("online: a looked-up hello is answered as a hello, the word kept", new IvoMind("").ReplyAsync("heyyoo").Result is { Lost: false } && IvoMind.Memory.Words.ContainsKey("heyyoo") && !IvoMind.Memory.Phrases.ContainsKey(IvoMemory.Key("heyyoo")));
+    Check("online: a looked-up hello is answered and remembered", new IvoMind("").ReplyAsync("heyyoo").Result is { Lost: false }
+        && IvoMind.Memory.Words.ContainsKey("heyyoo")
+        && IvoMind.Memory.Phrases.ContainsKey(IvoMemory.Key("heyyoo"))
+        && !new IvoMind("").Reply("heyyoo").Lost);
     IvoMind.LookupOverride = _ => throw new System.Net.Http.HttpRequestException();
     Check("online: failed lookups still give a reply", new IvoMind("").ReplyAsync("zxqv blorp").Result.Text != "");
     IvoMind.LookupOverride = null;
@@ -849,7 +1004,10 @@ if (online)   // uses the real relays: IVO_CHECKS_OFFLINE=1 skips it
     Check("contacts: none yet", new IvoMind("").Reply("who are my contacts").Text.Contains("Portal"));
     IvoMind.LookupOverride = w => Task.FromResult<string?>(w == "zorkle" ? "a friendly greeting between pals" : null);
     var learner = new IvoMind("");
-    Check("learn: /learn looks it up and keeps it", learner.ReplyAsync("/learn zorkle").Result is { Lost: false } && IvoMind.Memory.Phrases.GetValueOrDefault(IvoMemory.Key("zorkle")) == "greeting" && !new IvoMind("").Reply("zorkle").Lost);
+    var learnedZorkle = learner.ReplyAsync("/learn zorkle").Result;
+    Check("learn: /learn looks it up and replies", !learnedZorkle.Lost);
+    Check("learn: /learn keeps the phrase's intent", IvoMind.Memory.Phrases.GetValueOrDefault(IvoMemory.Key("zorkle")) == "greeting");
+    Check("learn: a saved phrase works offline", !new IvoMind("").Reply("zorkle").Lost);
     IvoMind.LookupOverride = _ => Task.FromResult<string?>(null);
     Check("learn: nothing found says how to teach her", new IvoMind("").ReplyAsync("/learn qqqzzx").Result.Text.Contains("when I say"));
     IvoMind.LookupOverride = null;

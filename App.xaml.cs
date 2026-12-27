@@ -80,15 +80,24 @@ public partial class App : Application
         string name = "";
         try { name = (string?)System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(Store.Dir, "settings.json")))?["Profile"]?["Name"] ?? ""; } catch { }
         AccountChoice.AskIfNeeded("Ivo", Store.Dir, name.Split(' ')[0]);
-        var window = new MainWindow();
-        Watchdog.Log($"launch: window built after {(DateTime.Now - launch).TotalSeconds:0.0} s");
-        window.ContentRendered += (_, _) => Watchdog.Log($"launch: on screen after {(DateTime.Now - launch).TotalSeconds:0.0} s");
+        var settings = Store.LoadSettings();
         var args = Environment.GetCommandLineArgs();
-        if (window.S.Splash != "off" && !args.Contains("--tray") && !args.Contains("--quiet")) Splash.Play(window.S.Splash, window.ShowWindow);   // --quiet: relaunched after an update
-        else if (args.Contains("--tray")) window.Show(); else window.ShowWindow();
-        _ = Dispatcher.BeginInvoke(ColorEmoji.Warm, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var hasSplash = settings.Splash != "off" && !args.Contains("--tray") && !args.Contains("--quiet");
+        var splash = hasSplash ? Splash.Play(settings.Splash, autoFinish: false) : null;
+        if (splash != null)
+        {
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        }
+        var window = new MainWindow(settings);
+        window.ContentRendered += (_, _) => Watchdog.Log($"launch: on screen after {(DateTime.Now - launch).TotalSeconds:0.0} s");
+        if (splash != null) window.ContentRendered += (_, _) => splash.Finish();
+        await window.InitializeAsync();
+        Watchdog.Log($"launch: window built after {(DateTime.Now - launch).TotalSeconds:0.0} s");
+        if (args.Contains("--tray")) window.Show();
+        else if (!window.IsVisible) window.ShowWindow();
         new Thread(() => { while (show.WaitOne()) window.Dispatcher.BeginInvoke(window.ShowWindow); }) { IsBackground = true }.Start();
         StartIvoStateApi(window);
+        await window.InitializeBackgroundAsync();
     }
 
     static Mutex? single;   // held for the app's lifetime
@@ -315,39 +324,49 @@ public partial class App : Application
         string[] keys = ["Bg", "Panel", "Glass", "GlassStroke", "Dim", "Fg", "InputBg", "PopupBg", "CodeBg", "Backdrop"];
         for (int i = 0; i < keys.Length; i++)
             Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c[i]));
-        Current.Resources["Separator"] = Current.Resources["GlassStroke"];   // dividers: the outline colour, except in Soft
+        Current.Resources["Separator"] = Hex(light ? "#D0D0D8" : theme == "oled" ? "#303940" : "#3B4650");
+        Current.Resources["MarketplaceAccent"] = Hex(light ? "#287E82" : "#69C9C4");
 
         Brush Hex(string h) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(h));
-        // the edge of floating panels (Inbox, reader, planner, dialogs): on OLED black a soft violet line, so they stand apart
-        Current.Resources["EdgeStroke"] = theme == "oled" ? new SolidColorBrush(Color.FromArgb(0xE6, 0xA7, 0x8B, 0xFA)) : Current.Resources["GlassStroke"];
-        // outlines that should be seen without shouting: a solid dark grey with a cool tint on the dark themes (white was the
-        // brightest thing on screen), a soft grey on Light. The panel you're working in turns purple instead (CodeStroke).
+        // the edge of floating panels (Inbox, reader, planner, dialogs): a quiet neutral outline
+        Current.Resources["EdgeStroke"] = Current.Resources["GlassStroke"];
+        // outlines that should be seen without shouting: a solid dark grey on dark themes, a soft grey on Light.
         var quiet = new SolidColorBrush((Color)ColorConverter.ConvertFromString(light ? "#D0D0D8" : "#3A3A42"));
         Current.Resources["CodeIdleStroke"] = quiet;
         Current.Resources["CardStroke"] = theme == "oled" ? quiet : Current.Resources["GlassStroke"];   // the Inbox's cards
         // Windows high contrast: flat dark blue accents, no decorations, white edges (the other themes set their own below)
         var contrast = theme == "contrast";
         Current.Resources["DecorVis"] = contrast ? Visibility.Collapsed : Visibility.Visible;
-        Current.Resources["ShimmerFill"] = Current.Resources["SegmentOn"] = Current.Resources["AccentGrad"] = Hex("#00008B");
-        if (contrast) { Current.Resources["EdgeStroke"] = Hex("#FFFFFF"); Current.Resources["CardStroke"] = Hex("#FFFFFF"); }
+        Current.Resources["ShimmerFill"] = Current.Resources["AccentGrad"] = Hex("#00008B");
+        if (contrast)
+        {
+            Current.Resources["EdgeStroke"] = Hex("#FFFFFF");
+            Current.Resources["CardStroke"] = Hex("#FFFFFF");
+            Current.Resources["Separator"] = Hex("#FFFFFF");
+            Current.Resources["MarketplaceAccent"] = Hex("#FFFF00");
+        }
+        var controlAccent = (Color)ColorConverter.ConvertFromString(contrast ? "#FFFF00" : light ? "#287E82" : "#69C9C4");
+        foreach (var k in new[] { "SystemAccentColor", "SystemAccentColorLight1", "SystemAccentColorLight2", "SystemAccentColorLight3", "SystemAccentColorDark1", "SystemAccentColorDark2", "SystemAccentColorDark3" })
+            Current.Resources[k] = controlAccent;
+        var controlAccentBrush = new SolidColorBrush(controlAccent);
+        foreach (var k in new[] { "AccentFillColorDefaultBrush", "AccentFillColorSecondaryBrush", "AccentFillColorTertiaryBrush" })
+            Current.Resources[k] = controlAccentBrush;
+        Current.Resources[SystemColors.HighlightColorKey] = controlAccent;
+        Current.Resources[SystemColors.HighlightBrushKey] = controlAccentBrush;
         if (soft)
         {
             // RNUI primary: violet30 (violet40 → 30 in dark, so it stays bright enough on the dark canvas)
-            Current.Resources["AccentGrad"] = Current.Resources["SegmentOn"] = Current.Resources["ShimmerFill"] = light ? Grad("#5A48F5", "#4633E9") : Grad("#8579FF", "#5A48F5");
+            Current.Resources["AccentGrad"] = Current.Resources["ShimmerFill"] = light ? Grad("#5A48F5", "#4633E9") : Grad("#8579FF", "#5A48F5");
             Current.Resources["CodeIdleStroke"] = Current.Resources["EdgeStroke"] = Current.Resources["CardStroke"] = Current.Resources["GlassStroke"];   // borderless
-            Current.Resources["Separator"] = Hex(light ? "#CDD4DD" : theme == "oled" ? "#262E35" : "#2C3843");   // but list and section dividers stay, as iOS grouped lists
+            Current.Resources["Separator"] = Hex(light ? "#CDD4DD" : theme == "oled" ? "#303940" : "#3B4650");   // list and section dividers stay, as iOS grouped lists
             if (theme == "oled") Current.Resources["EdgeStroke"] = Current.Resources["Separator"];   // floating panels on black need an edge
             if (theme == "glow")   // Ivo keeps Aurora's violet → cyan
             {
-                Current.Resources["Separator"] = Current.Resources["EdgeStroke"] = Hex("#24243A");
+                Current.Resources["Separator"] = Hex("#3B4650");
+                Current.Resources["EdgeStroke"] = Hex("#2D333A");
                 Current.Resources["AccentGrad"] = Grad("#7C5CFF", "#4F46E5");
-                Current.Resources["SegmentOn"] = Grad("#7C5CFF", "#22D3EE");
                 Current.Resources["ShimmerFill"] = Shimmer();
             }
-            // checkboxes, toggles, sliders: Ivo's violet, not Windows' accent colour
-            var accent = (Color)ColorConverter.ConvertFromString(light ? "#5A48F5" : "#8579FF");
-            foreach (var k in new[] { "SystemAccentColor", "SystemAccentColorLight1", "SystemAccentColorLight2", "SystemAccentColorLight3", "SystemAccentColorDark1", "SystemAccentColorDark2", "SystemAccentColorDark3" }) Current.Resources[k] = accent;
-            foreach (var k in new[] { "AccentFillColorDefaultBrush", "AccentFillColorSecondaryBrush", "AccentFillColorTertiaryBrush" }) Current.Resources[k] = new SolidColorBrush(accent);
             // drop-downs and flyouts: Ivo's popup colour and dividers, not Fluent's grey acrylic
             foreach (var k in new[] { "AcrylicBackgroundFillColorDefaultBrush", "ComboBoxDropDownBackground", "FlyoutPresenterBackground", "MenuFlyoutPresenterBackground" }) Current.Resources[k] = Current.Resources["PopupBg"];
             foreach (var k in new[] { "ComboBoxDropDownBorderBrush", "SurfaceStrokeColorFlyoutBrush", "SubtleFillColorSecondaryBrush", "ComboBoxItemBackgroundPointerOver", "ComboBoxItemBackgroundSelected" }) Current.Resources[k] = Current.Resources["Separator"];
@@ -361,15 +380,24 @@ public partial class App : Application
             "contrast" => (Hex("#000000"), Hex("#000000")),
             _ => (Hex("#1E2730"), Hex("#2B3641")),
         };
+        Current.Resources["SettingsNavBg"] = theme switch
+        {
+            "soft" => Hex("#EFF2F6"),
+            "softdark" => Hex("#1B252D"),
+            "oled" => Hex("#12171B"),
+            "contrast" => Hex("#000000"),
+            _ => Hex("#20202D"),
+        };
         // selected and hovered rows (settings menu, chat list, menus): solid fills that clearly stand off the panel
         (Current.Resources["Selection"], Current.Resources["Hover"]) = theme switch
         {
             "soft" => (Hex("#CDD5E0"), Hex("#E1E6ED")),
             "oled" => (Hex("#262E35"), Hex("#191F24")),
-            "glow" => (Hex("#2E2E48"), Hex("#22223A")),
+            "glow" => (Hex("#343A42"), Hex("#282E35")),
             "contrast" => (Hex("#1A1A1A"), Hex("#1A1A1A")),
             _ => (Hex("#34414E"), Hex("#283340")),
         };
+        Current.Resources["SegmentOn"] = Current.Resources["Selection"];
         Current.Resources["SoftVis"] = soft ? Visibility.Visible : Visibility.Collapsed;
         softPress = soft;
         IconFont = soft ? SoftIcons : MixIcons;
@@ -382,7 +410,7 @@ public partial class App : Application
         foreach (Window w in Current.Windows) if (w is not Splash) { w.FontFamily = soft ? new FontFamily("Segoe UI Variable Text, Segoe UI") : SystemFonts.MessageFontFamily; w.FontWeight = FontWeights.Medium; Crisp(w); }
         Current.Resources["SoftShadowFx"] = null;   // flat: no shadows anywhere, so every edge is clean
         // sections (Settings groups, provider cards): outlined cards, or in Soft a divider line under each
-        Current.Resources["TrackBg"] = soft ? Hex(light ? "#D3D9E2" : theme == "oled" ? "#1C2227" : theme == "glow" ? "#161622" : "#222C35") : Current.Resources["Glass"];   // behind segmented choices
+        Current.Resources["TrackBg"] = soft ? Hex(light ? "#D3D9E2" : theme == "oled" ? "#1C2227" : theme == "glow" ? "#20252B" : "#222C35") : Current.Resources["Glass"];   // behind segmented choices
         Current.Resources["SectionCorner"] = new CornerRadius(soft ? 0 : Corner);
         Current.Resources["SectionEdge"] = soft ? new Thickness(0, 0, 0, Line) : new Thickness(Line);
         Current.Resources["SectionBg"] = soft ? Brushes.Transparent : Current.Resources["Glass"];

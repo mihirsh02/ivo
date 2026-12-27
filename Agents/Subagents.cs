@@ -145,7 +145,7 @@ public static class Subagents
                            System = def.Instructions + (memory == "" ? "" : "\n\nYour notes from earlier runs (newest last):\n" + memory) +
                                     "\n\nUse agent_note to keep anything worth remembering for your next run." };
         c.Messages.Add(new("user", task, At: DateTime.Now));
-        var cfg = s.Providers.FirstOrDefault(x => x.Name == prov);
+        var cfg = prov == Router.Name && s.AutoOn ? Router.Cfg : s.Providers.FirstOrDefault(x => x.Name == prov);
         if (cfg == null) return "The agent's provider isn't set up.";
         var run = new AgentRun { ChatId = parent.Id, Agent = def.Name, Task = task, Model = model ?? prov ?? "" };
         lock (Runs) Runs.Add(run);

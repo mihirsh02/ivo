@@ -175,6 +175,8 @@ public class Settings
     public string IvoSize { get; set; } = "medium";
     public bool SmarterChat { get; set; }            // Ivo's small talk written by a small model on this PC (Settings → Assistant), off until downloaded and on
     public string SmarterChatFile { get; set; } = "";   // your own model file (a GGUF) instead of the downloaded one
+    public bool BlubOnlineEnabled { get; set; }      // use the explicitly selected provider/model to write Blub's replies; off by default
+    public string BlubOnlineModel { get; set; } = "";   // "provider/model" selected for Blub's replies
     public string IvoPersonality { get; set; } = "";    // a preset (Sweet, Cheeky, Sassy, Chill, Nerdy, Shy) or your own words
     public int? IvoAgeOffset { get; set; }              // her age is yours plus this (-2…2), picked once     // Ivo says a short reaction now and then (Settings → Assistant), with app sounds on
     public bool CodeOn { get; set; }               // Code mode (files, terminal, Git); off: Ivo is chats only and the Chat | Code switch goes

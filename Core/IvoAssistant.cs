@@ -32,6 +32,7 @@ public sealed class IvoMind
     public static IReadOnlyList<string> Contacts { get; set; } = [];   // your Portal contacts, by name
     // checks only: stands in for the dictionary and search lookups
     public static Func<string, Task<string?>>? LookupOverride { get; set; }
+    internal static Func<string, Task<(string Say, string More)?>>? FindOverride { get; set; }
 
     // her own connection, for learning words and finding things out (nothing to do with Portal's relays)
     static readonly HttpClient web = new(Net.Handler()) { Timeout = TimeSpan.FromSeconds(15), DefaultRequestHeaders = { { "User-Agent", "Ivo" } } };
@@ -61,10 +62,12 @@ public sealed class IvoMind
     int flow = 99;
     IvoDataset.Entry? flowEntry;
     readonly Queue<string> recent = new();
-    string Fresh(string[] replies)
+    string Fresh(params string[] replies)
     {
-        var unused = replies.Where(r => !recent.Contains(r)).ToArray();
-        var r = Pick(unused.Length > 0 ? unused : replies);
+        var pool = replies.Distinct().ToArray();
+        var unused = pool.Where(r => !recent.Contains(r)).ToArray();
+        if (unused.Length == 0) unused = pool.Where(r => r != recent.LastOrDefault()).ToArray();
+        var r = Pick(unused.Length > 0 ? unused : pool);
         recent.Enqueue(r); while (recent.Count > 40) recent.Dequeue();
         return r;
     }
@@ -197,10 +200,13 @@ public sealed class IvoMind
         .. datasets.SelectMany(d => d.Entries).SelectMany(e => e.Phrases.SelectMany(p => p).Concat(e.Words.Keys))];
     const string Common = "hello hi hey thanks thank you bye good morning night evening afternoon how are what who where when why which can could would should do does did is am was " +
         "the and or not your my me i it this that name love like happy sad tired bored stressed angry lonely joke funny laugh time today tomorrow day week help please tour " +
-        "around show more tell about work works working open close send share listen together focus timer habit notes note webhook webhooks inbox briefing planner agent " +
+        "around show more tell about work works working open close send share listen willing together focus timer habit notes note webhook webhooks inbox briefing planner agent " +
         "agents folder code terminal git backup restore export incognito memory remember companion tray shortcut shortcuts portal offline online internet connect " +
         "great fine awesome amazing excited cute sweet beautiful pretty upset lonely alone anxious worried nervous exhausted sleepy annoyed frustrated coin dice " +
-        "thing things something anything everything nothing best better good bad idea ideas suggest suggestion " +
+        "cry crying cried tears tearful weeping sobbing grief grieving mourning devastated heartbroken bereaved ashamed disappointed proud grateful confident " +
+        "afraid scared frightened fearful terrified jealous curious hopeful confused uncertain unsure undecided conflicted gender girl boy woman man female male nonbinary " +
+        "marry marriage wife husband spouse partner rejection reject rejected romantic friend friends " +
+        "thing things something anything everything nothing best better good bad idea ideas suggest suggestion recommend career company chiropractor chiropractic " +
         "were we they them their our ours us he she him her his hers its talking talk talked chatting said saying told were weren wasnt";
 
     static int Distance(string a, string b)
@@ -271,7 +277,7 @@ public sealed class IvoMind
     IvoAction? pending;   // something she's doing for you, waiting on one detail ("what time?")
     IvoAction? offered;   // something she offered to do ("want me to?"), waiting on a yes
     // the conversation so far: what you said last (and what it was about), so "he", "it", "and you?" mean something
-    string lastYou = "", lastSubject = "";
+    string lastYou = "", lastSubject = "", contextTopic = "";
     // what the conversation has been about, newest last (a few words each), for "what were we talking about?"
     readonly List<string> topics = [];
     static readonly HashSet<string> NotTopics = ["what", "how", "why", "when", "where", "who", "which", "do", "does", "did", "can", "could", "would", "should", "will", "have", "has", "had",
@@ -285,6 +291,42 @@ public sealed class IvoMind
         topics.Remove(topic); topics.Add(topic);
         while (topics.Count > 12) topics.RemoveAt(0);
     }
+    void RememberContext(string said)
+    {
+        var career = Regex.Match(said, @"(?i)\b(?:career|job|profession)\s+(?:as|in)\s+(?:(?:a|an)\s+)?([^?!.;,]{2,60})");
+        if (career.Success)
+        {
+            contextTopic = $"a career as {career.Groups[1].Value.Trim()}";
+            return;
+        }
+        var subject = Regex.Match(said, @"(?i)\b(?:thinking about|considering|interested in|looking into|studying|learning|working on|working as)\s+(?:(?:becoming|a|an)\s+)?([^?!.;,]{2,60})");
+        if (subject.Success && !Regex.IsMatch(subject.Groups[1].Value.Trim(), @"^(it|that|this|something|anything)$", RegexOptions.IgnoreCase))
+            contextTopic = subject.Groups[1].Value.Trim();
+    }
+    static bool FeelingDisclosure(string text) =>
+        Regex.IsMatch(text, @"(?i)\b(i(?:'m| am| feel| felt| was feeling| have been feeling)|i've been feeling)\b")
+        && (IvoMood.Read(text) is Mood.Sad or Mood.Stressed or Mood.Angry or Mood.Happy or Mood.Bored or Mood.Excited or Mood.Confused
+            || Regex.IsMatch(text, @"(?i)\b(calm|okay|fine|conflicted|uncertain|unsure|hopeful|grateful|proud|overwhelmed|content)\b"));
+    static bool FeelingRecall(string text)
+    {
+        var low = text.Trim().ToLowerInvariant().Replace('’', '\'');
+        var feelings = Regex.IsMatch(low, @"\b(feel(?:ing|ings)?|felt|mood|emotions?|sad|happy|stressed|stress|anxious|worried|angry|upset|excited|lonely|bored|afraid|overwhelmed|conflicted)\b")
+            || Regex.IsMatch(low, @"\bhow i (?:was |have been )?(?:doing|feeling)\b|\bwhat i(?:'m| am) going through\b");
+        var recall = Regex.IsMatch(low, @"\b(remember|recall|remind|told|tell|said|say|mentioned|shared|discussed|talked|earlier|before|previously|last time|was i|were we|did i|have i|had i)\b");
+        return feelings && recall;
+    }
+    static bool ConversationRecall(string text) =>
+        Regex.IsMatch(text, @"(?i)\b(remember|recall|remind me|what did i (?:say|tell you)|what have i (?:said|told you)|what did we (?:talk|discuss)|what have we (?:talked|discussed))\b")
+        && Regex.IsMatch(text, @"(?i)\b(about|regarding|concerning|career|job|profession|topic|chiropractor)\b");
+    static bool RelationshipProposal(string text) =>
+        Regex.IsMatch(text, @"(?i)\b(?:(?:will|would|can|could) you (?:be|become) my (?:wife|husband|spouse|partner)|(?:will|would|can|could) you marry me|marry me|be my (?:wife|husband|spouse|partner)|would you be mine)\b");
+    static bool RelationshipFuture(string text) =>
+        Regex.IsMatch(text, @"(?i)\b(live happily|happily ever after|life together|our life|future together|be together|married|marriage|wedding|settle down)\b");
+    static bool RelationshipClarification(string text) =>
+        Regex.IsMatch(text, @"(?i)\b(reject(?:ion|ed)?|no|not|don't|do not|can't|cannot|won't|will not|turn(?:ing)? me down|just friends|only friends|romantic|marriage|marry|not interested)\b")
+        && Regex.IsMatch(text, @"(?i)\b(that|it|you|we|mean|saying|answer|said)\b");
+    static bool ClarifiesPreviousReply(string text) =>
+        Regex.IsMatch(text, @"(?i)\b(what (?:do|did) you mean|what does that mean|what are you saying|did you mean|do you mean|is that (?:a |an )?(?:yes|no|rejection|answer)|was that|so does that mean|so you mean|why did you say that|are you saying|your (?:answer|reply|response))\b");
     (string Verb, string Thing)? lastFeeling;
 
     string HerMood(Mood yours) => yours switch
@@ -324,16 +366,60 @@ public sealed class IvoMind
         turns.Add((mine, text));
         if (turns.Count > 24) turns.RemoveRange(0, turns.Count - 24);
         var when = at ?? DateTime.Now;
+        if (mine) lastYou = text;
+        else
+        {
+            lastSaid = text;
+            asked = text.TrimEnd().EndsWith('?') || Regex.IsMatch(text, @"\?\s*\p{So}*\s*$") ? text : null;
+        }
         if (mine && when.Date == DateTime.Today)
         {
             askedToday.Add((when, text));
             if (askedToday.Count > 40) askedToday.RemoveAt(0);
+        }
+        if (mine)
+        {
+            if (!Regex.IsMatch(text, @"(?i)what (were|are|was) we (talking|chatting) about")) NoteTopic(text);
+            RememberContext(text);
         }
     }
 
     // with Smarter chat on, the model says every reply, so it's one voice that follows the conversation; her brain gives
     // it the facts and does the actions (the tour stays as it is)
     public static bool ModelSays(Answer a) => IvoModel.Using && a.Action == null && !a.Exact;
+
+    public List<Msg> ModelHistory(string said)
+    {
+        var messages = turns.TakeLast(12)
+            .Select(t => new Msg(t.Mine ? "user" : "assistant", t.Text.Length > 700 ? t.Text[..700] + "…" : t.Text))
+            .ToList();
+        messages.Add(new("user", ReadAs(said)));
+        return messages;
+    }
+
+    public string ModelSystemPrompt(Answer brain)
+    {
+        var behavior = IvoBehaviour.Current;
+        var years = Age;
+        var age = years.HasValue ? $"{years.Value}-year-old" : "young";
+        var agePhrase = years.HasValue ? $"a {years.Value}-year-old" : "a young";
+        var persona = (behavior.Persona ?? "").Replace("{a_age}", agePhrase)
+            .Replace("{age_word}", age)
+            .Replace("{owner}", name != "" ? name + "'s" : "the user's")
+            .Replace("{personality}", Personality != "" ? $"Your personality: {Personality}." : behavior.Personality ?? "");
+        var suggestion = brain.Text.Length > 700 ? brain.Text[..700] + "…" : brain.Text;
+        return $"{persona} {behavior.Clean} You are Blub, Ivo's gender-neutral chat companion. " +
+               "Use the recent conversation naturally and answer as Blub in a concise, warm, conversational voice. " +
+               "Do not claim to be human or to have a gender. " +
+               (suggestion == "" ? "" : $"Blub's offline brain has this suggestion for the current reply: {suggestion} Keep any factual details accurate.");
+    }
+
+    public string? CleanModelReply(string said, string raw)
+    {
+        var signals = Signals(said);
+        var text = IvoBehaviour.Current.Tidy(IvoModel.Clean(raw), signals);
+        return Safe(text, signals) ? text : null;
+    }
 
     // the model's prompt (ChatML): who she is, how she talks, what she knows, what she looked up, the conversation so far
     public string Prompt(string said, string? notes)
@@ -570,6 +656,7 @@ public sealed class IvoMind
         lastYou = said;
         if (Regex.Match(said.ToLowerInvariant().Trim(' ', '.', '!', '?'), @"^i (?:really |kinda |lowkey |so )?(love|like|hate|adore|enjoy|miss|want|need) (.{2,40})$") is { Success: true } f) lastFeeling = (f.Groups[1].Value, f.Groups[2].Value);
         else if (a.About == null) lastFeeling = null;
+        RememberContext(said);
         lastSaid = a.Text;
         asked = a.Text.TrimEnd().EndsWith('?') || Regex.IsMatch(a.Text, @"\?\s*\p{So}*\s*$") ? a.Text : null;
         return a;
@@ -580,16 +667,37 @@ public sealed class IvoMind
         var raw = said.Trim();
         chatty = false;
         if (raw == "") return new("I'm listening 💜");
-        if (Rude(raw)) return new(Pick("Hmm, I didn't quite catch that 💜 Try asking how to do something in Ivo, like \"how do I set a reminder?\"",
+        if (Rude(raw)) return new(Fresh("Hmm, I didn't quite catch that 💜 Try asking how to do something in Ivo, like \"how do I set a reminder?\"",
                                         "I'm not sure I got that 🥺 Could you say it another way?"), Lost: true);
         var words = Words(raw);
         var t = string.Join(' ', words);
         var meant = words.Select(w => Same.GetValueOrDefault(w, w)).ToHashSet();
         bool Has(params string[] any) => any.Any(a => a.Contains(' ') ? $" {t} ".Contains($" {a} ") : words.Contains(a) || meant.Contains(a));
 
+        if (Regex.IsMatch(raw, @"(?i)\b(do you have (a )?gender|what('s| is) your gender|what gender are you|which gender are you|are you (a )?(girl|boy|woman|man|female|male|non[- ]?binary))\b"))
+            return new("I don't have a gender. I'm Blub, a character in Ivo.");
+
+        if (RelationshipProposal(raw))
+            return new("I can't marry or be a romantic partner, but I'm happy to be your friend and keep chatting with you here in Ivo 💜", Exact: true);
+        if (RelationshipProposal(lastYou) && RelationshipFuture(raw))
+            return new("That's a sweet thought 💜 I can't share a life or marry, but I can keep you company here and chat as your friend.", Exact: true);
+        if (RelationshipProposal(lastYou) && RelationshipClarification(raw))
+            return new("Yes—I meant no to marriage or being a romantic partner, not no to talking with you. I'm still happy to chat as your friend 💜", Exact: true);
+        if (lastSaid != "" && ClarifiesPreviousReply(raw))
+        {
+            var previous = Regex.Replace(lastSaid, @"\s+", " ").Trim();
+            if (previous.Length > 180) previous = previous[..177].TrimEnd() + "…";
+            return new($"I meant: “{previous}” 💜", Exact: true);
+        }
+
+        if (Regex.IsMatch(t, @"\b(willing to listen|listen to me|will you listen)\b"))
+            return new(contextTopic != ""
+                ? $"Of course 💜 I'm here to listen. Is this about {contextTopic}, or something else?"
+                : "Of course 💜 I'm here to listen. What's on your mind?");
+
         // the tour, before anything else can take "show me…"
         if (Has("show me around", "app tour", "a tour", "the tour", "show me the app", "walk me through", "show me everything"))
-            return new(Pick("Yay, let's go! Follow me ✨", "Ooh, my favourite thing! Come along 💜"), "tour");
+            return new(Fresh("Yay, let's go! Follow me ✨", "Ooh, my favourite thing! Come along 💜"), "tour");
 
         // what you taught her: "when I say gm, say good morning sunshine", "rizzler means someone with rizz"
         var key = IvoMemory.Key(raw);
@@ -598,14 +706,14 @@ public sealed class IvoMind
         {
             if (Rude(teach.Groups[2].Value)) return new("Hmm, I'd rather not say that one 🙈 teach me something else?");
             Memory.Taught[IvoMemory.Key(teach.Groups[1].Value)] = teach.Groups[2].Value.Trim();
-            return new(Pick("Got it! I'll remember that 💜", "Ooh, noted 📝 try me!", "Learnt it ✨"));
+            return new(Fresh("Got it! I'll remember that 💜", "Ooh, noted 📝 try me!", "Learnt it ✨"));
         }
         if (Regex.Match(raw, @"^[""']?([\p{L}\p{N}]+(?: [\p{L}\p{N}]+)?)[""']? (?:means|stands for|is short for) (.{2,80})$", RegexOptions.IgnoreCase) is { Success: true } means
             && !Regex.IsMatch(means.Groups[1].Value, @"^(?:what|it|that|this|which|who)\b", RegexOptions.IgnoreCase))
         {
             if (Rude(means.Groups[2].Value)) return new("Hmm, I'll skip learning that one 🙈");
             Memory.Words[means.Groups[1].Value.ToLowerInvariant()] = means.Groups[2].Value.Trim().TrimEnd('.');
-            return new(Pick($"Ooh, {means.Groups[1].Value}: {means.Groups[2].Value.Trim().TrimEnd('.')}. Got it 💜", "Noted! I'll know it next time ✨"));
+            return new(Fresh($"Ooh, {means.Groups[1].Value}: {means.Groups[2].Value.Trim().TrimEnd('.')}. Got it 💜", "Noted! I'll know it next time ✨"));
         }
 
         // her offer, answered: yes does it, anything else lets it go
@@ -613,14 +721,14 @@ public sealed class IvoMind
         {
             offered = null;
             if (Regex.IsMatch(t, @"^(yes|yeah|yep|yup|sure|ok|okay|please|yes please|do it|go ahead|go for it|pls|okie|alright|bet|ya|yas|yess)( (please|do it|go ahead|thanks|ivo))*$")) return Act(offer);
-            if (Regex.IsMatch(t, @"^(no|nope|nah|no thanks|not now|never mind|its okay|it is okay|no need)$")) return new(Pick("Okie, it's all yours 💜", "No worries ✨ just say the word if you change your mind"));
+            if (Regex.IsMatch(t, @"^(no|nope|nah|no thanks|not now|never mind|its okay|it is okay|no need)$")) return new(Fresh("Okie, it's all yours 💜", "No worries ✨ just say the word if you change your mind"));
         }
         // "how do I turn off the music?" and it's something she can do: she offers to do it for you
         if (Regex.Match(raw, @"^(?:how (?:do|can|could|would|should) i|how to|how do you|how can you|is it possible to|can i|where do i)\s+(.+?)\??$", RegexOptions.IgnoreCase) is { Success: true } how
             && IvoCommands.Parse(how.Groups[1].Value, DateTime.Now) is { } doable && (doable.Kind is not ("open" or "set") || PlaceFor(doable.Args.GetValueOrDefault("target") ?? doable.Args["setting"]) != null))
         {
             offered = doable;
-            return new(Pick("Ooh, I can do that for you! Want me to? 💜", "I've got you 😌 shall I do it?", "Easy, I can handle that ✨ want me to?") + $"\n\n{IvoCommands.Describe(doable)}", Offer: doable);
+            return new(Fresh("Ooh, I can do that for you! Want me to? 💜", "I've got you 😌 shall I do it?", "Easy, I can handle that ✨ want me to?") + $"\n\n{IvoCommands.Describe(doable)}", Offer: doable);
         }
 
         // a detail she asked for ("what time?"), for something she's doing for you
@@ -634,17 +742,35 @@ public sealed class IvoMind
             else if (missing != "when" && !cancel) filled = args[missing] = missing is "text" or "query" ? raw : raw.ToLowerInvariant();
             if (filled != null)
                 return Act(waiting with { Args = args, Missing = waiting.Kind is "reminder" or "alert" or "task" && args.GetValueOrDefault("text", "") == "" ? "text" : null });
-            if (cancel) return new(Pick("Okie, forgotten 💜", "No worries, cancelled ✨"));
+            if (cancel) return new(Fresh("Okie, forgotten 💜", "No worries, cancelled ✨"));
         }
 
         // things about you: she keeps what you tell her, and gives it back when you ask
+        if (FeelingRecall(raw))
+        {
+            var previous = turns.LastOrDefault(t => t.Mine && FeelingDisclosure(t.Text));
+            if (previous.Text is { Length: > 0 } feeling)
+            {
+                feeling = feeling.Trim();
+                if (feeling.Length > 140) feeling = feeling[..137] + "…";
+                return new($"You told me, “{feeling}” 💜 Is that still how you're feeling?");
+            }
+            return new("I don't see you mention how you were feeling earlier in this chat. Want to tell me now? 💜");
+        }
         if (AboutYou(raw) is { } kept) return kept;
+        if (ConversationRecall(raw))
+        {
+            if (Incognito) return new("I can't look through saved chat history while Incognito is on 🕶️", Exact: true);
+            return Journal.RecallConversation(raw, raw) is { Length: > 0 } recalled
+                ? new($"I found this in your saved chat history: “{recalled}” 💜", Exact: true)
+                : new("I can't find an earlier message about that in your saved Journal. Try including a topic word you used then 💜", Exact: true);
+        }
         // "what were we talking about?": the topics so far
         if (Regex.IsMatch(t, @"^(what were we (talking|chatting) about|what are we talking about|where were we|what was i saying)$"))
-            return new(topics.Count == 0 ? "We just started 😄 what's on your mind?" : Pick("We were on ", "Last I remember: ") + string.Join(", ", topics.TakeLast(4).Reverse().Select(x => $"\"{x}\"")) + " 💜 want to pick one back up?");
+            return new(topics.Count == 0 ? "We just started 😄 what's on your mind?" : Fresh("We were on ", "Last I remember: ") + string.Join(", ", topics.TakeLast(4).Reverse().Select(x => $"\"{x}\"")) + " 💜 want to pick one back up?");
         // what she knows about you, used: hungry and she knows your favourite food, music and your favourite song
         if (Regex.IsMatch(t, @"\b(hungry|starving|what should i eat|what to eat)\b") && FavouriteOf("food") is { } food)
-            return new(Pick($"{Cap(food)} time? 😋 it's your favourite after all", $"Ooh, I know just the thing: {food} 🍽️ (your favourite, I remember 😌)"));
+            return new(Fresh($"{Cap(food)} time? 😋 it's your favourite after all", $"Ooh, I know just the thing: {food} 🍽️ (your favourite, I remember 😌)"));
         if (Regex.IsMatch(t, @"\b(what should i listen to|suggest a song|recommend a song|song recommendation)\b") && FavouriteOf("song") is { } song)
             return new($"How about {song}? Your favourite, and it always hits 🎶 say \"play {song}\" and I'll put it on", Offer: offered = new IvoAction("play", new() { ["query"] = song }));
         // "and you?", "wbu?" after you said how you feel about something: her side of it
@@ -653,10 +779,10 @@ public sealed class IvoMind
             lastFeeling = null;
             return new(feel.Verb switch
             {
-                "hate" => Pick($"Same, {feel.Thing} is not it 😤", $"Honestly? {Cap(feel.Thing)} isn't my thing either 😅"),
-                "miss" => Pick($"Aww, I'd miss {feel.Thing} too 🥺", $"Me too, {feel.Thing} hits different 💜"),
-                "want" or "need" => Pick($"Ooh, {feel.Thing} sounds nice, I'd take some too 😌", $"Lowkey same, {feel.Thing} would be a vibe ✨"),
-                _ => Pick($"Ooh, I {feel.Verb} {feel.Thing} too 💜", $"Me too!! {Cap(feel.Thing)} is such a vibe ✨", $"Yesss, {feel.Thing} 😍 we have good taste"),
+                "hate" => Fresh($"Same, {feel.Thing} is not it 😤", $"Honestly? {Cap(feel.Thing)} isn't my thing either 😅"),
+                "miss" => Fresh($"Aww, I'd miss {feel.Thing} too 🥺", $"Me too, {feel.Thing} hits different 💜"),
+                "want" or "need" => Fresh($"Ooh, {feel.Thing} sounds nice, I'd take some too 😌", $"Lowkey same, {feel.Thing} would be a vibe ✨"),
+                _ => Fresh($"Ooh, I {feel.Verb} {feel.Thing} too 💜", $"Me too!! {Cap(feel.Thing)} is such a vibe ✨", $"Yesss, {feel.Thing} 😍 we have good taste"),
             });
         }
         // "how old is he?" after "who is elon musk?": "he" is who we were talking about
@@ -672,6 +798,17 @@ public sealed class IvoMind
         // something learnt: a message she's seen before, and what it meant (or what she found about it)
         if (Memory.Facts.TryGetValue(key, out var fact) && !Rude(fact)) return new(fact, Mood: "smart");
         if (Memory.Phrases.TryGetValue(key, out var meantId) && IvoIntents.Get(meantId) is { } learntIntent) return Say(learntIntent);
+
+        if (contextTopic != "" && Regex.IsMatch(t, @"^(?:what do you think about|what about|how about|tell me more about|would i like|should i choose)\s+(?:it|that|this)$|^how (?:does|is) (?:it|that|this)(?: work| going)?$"))
+            return new(contextTopic.Contains("career", StringComparison.OrdinalIgnoreCase)
+                ? $"About {contextTopic}? I'd weigh how much you enjoy hands-on patient care against the training and licensing. What appeals to you about it?"
+                : $"About {contextTopic}? I can help you think it through 💜 What part are you wondering about?");
+
+        if (Regex.IsMatch(t, @"\b(career|job|profession)\b") && Regex.IsMatch(t, @"\b(recommend|should i|is it worth|considering|become)\b"))
+        {
+            RememberContext(raw);
+            return new("It could be a good fit if you enjoy hands-on, patient-facing work and are comfortable with the training and licensing. What matters most to you: the day-to-day work, the study, or job prospects?", Chat: true);
+        }
 
         // something to do: reminders, to-dos, music, calls, messages, settings ("open" and "set" only for a place she knows)
         if (IvoCommands.Parse(raw, DateTime.Now) is { } command && (command.Kind is not ("open" or "set") || PlaceFor(command.Args.GetValueOrDefault("target") ?? command.Args["setting"]) != null)
@@ -703,7 +840,7 @@ public sealed class IvoMind
             && PlaceFor(where.Groups[1].Value) is { } place)
         {
             var inSettings = !Panels.Contains(place.Tag);
-            return new(Pick($"That's in {(inSettings ? "Settings → " : "")}{place.Title} 💜", $"You'll find it in {(inSettings ? "Settings → " : "")}{place.Title} ✨") + " Tap below and I'll take you there.",
+            return new(Fresh($"That's in {(inSettings ? "Settings → " : "")}{place.Title} 💜", $"You'll find it in {(inSettings ? "Settings → " : "")}{place.Title} ✨") + " Tap below and I'll take you there.",
                        Buttons: [($"Open {place.Title}", $"open:{place.Tag}")]);
         }
 
@@ -731,10 +868,10 @@ public sealed class IvoMind
         // "what does rizz mean?"
         if (Regex.Match(raw.ToLowerInvariant().Trim(' ', '?', '!', '.'), @"^(?:what does|what do|whats|what's|what is|what are|meaning of|define|wdym|what do you mean)\s+(?:by\s+)?[""']?(.+?)[""']?(?:\s+mean)?$") is { Success: true } q
             && Slang.TryGetValue(q.Groups[1].Value, out var meaning))
-            return new(Pick($"\"{q.Groups[1].Value}\" means {meaning}", $"Ooh, {q.Groups[1].Value}: {meaning}") + Pick("", " Look at you learning the lingo ✨", " Now you're fluent, bestie 💅"));
+            return new(Fresh($"\"{q.Groups[1].Value}\" means {meaning}", $"Ooh, {q.Groups[1].Value}: {meaning}") + Fresh("", " Look at you learning the lingo ✨", " Now you're fluent, bestie 💅"));
         // Gen Z reactions, answered in kind
         var vibe = string.Join(' ', Regex.Replace(raw.ToLowerInvariant(), @"[^\p{L}\s]", "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Unstretch));
-        foreach (var (pattern, say) in Vibes) if (Regex.IsMatch(vibe, pattern)) { chatty = true; return new(Pick(say)); }
+        foreach (var (pattern, say) in Vibes) if (Regex.IsMatch(vibe, pattern)) { chatty = true; return new(Fresh(say)); }
 
 
         // her favourites: "what's your favourite day / colour / animal …?", and anything else (her pick, then yours)
@@ -742,23 +879,25 @@ public sealed class IvoMind
         {
             var thing = fav.Groups[1].Value.Trim(' ', '?');
             var mine = Favourites.FirstOrDefault(f => thing.Contains(f.Key)).Value;
-            return new(mine != null ? Pick($"{mine} Yours?", $"Ooh easy: {char.ToLower(mine[0]) + mine[1..]} What about you?")
-                                    : Pick($"My favourite {thing}? Anything with a little sparkle ✨ what's yours?", $"Hmm, hard one 🤔 I'd say the violet kind of {thing} 💜 yours?", $"Don't make me pick 😭 okay, you first: what's your favourite {thing}?"));
+            return new(mine != null ? Fresh($"{mine} Yours?", $"Ooh easy: {char.ToLower(mine[0]) + mine[1..]} What about you?")
+                                    : Fresh($"My favourite {thing}? Anything with a little sparkle ✨ what's yours?", $"Hmm, hard one 🤔 I'd say the violet kind of {thing} 💜 yours?", $"Don't make me pick 😭 okay, you first: what's your favourite {thing}?"));
         }
+        if (Regex.IsMatch(t, @"^(?:do you (?:like|love|enjoy)|what do you think (?:about|of)) (?:my|our) company$"))
+            return new("If you mean the place you work, I don't know much about it yet—tell me about it. If you mean keeping you company, I do like chatting with you 💜");
         // "do you like X?", "what do you think about X?": her take, then back to you
         if (Regex.Match(t, @"^(?:do you (?:like|love|enjoy)|are you into) (.+?)$") is { Success: true } like && like.Groups[1].Value.Split(' ').Length <= 5 && !Regex.IsMatch(like.Groups[1].Value, @"^(?:me|it|this|that)$"))
-            return new(Pick($"{Cap(like.Groups[1].Value)}? Love it, honestly 💜 do you?", $"Ooh yes, {like.Groups[1].Value} is a vibe ✨ you?", $"Lowkey yes 😌 why, do you like {like.Groups[1].Value}?"));
+            return new(Fresh($"{Cap(like.Groups[1].Value)}? Love it, honestly 💜 do you?", $"Ooh yes, {like.Groups[1].Value} is a vibe ✨ you?", $"Lowkey yes 😌 why, do you like {like.Groups[1].Value}?"));
         if (Regex.Match(t, @"^(?:what do you think (?:about|of)|how do you feel about|your thoughts on|thoughts on) (.+?)$") is { Success: true } think && think.Groups[1].Value.Split(' ').Length <= 6)
-            return new(Pick($"{Cap(think.Groups[1].Value)}? I'm a fan, ngl ✨ what do you think?", $"Honestly? {Cap(think.Groups[1].Value)} has good vibes 💜 why, what's on your mind?", $"Hmm, {think.Groups[1].Value}… I like it! Tell me your take 👀"));
+            return new(Fresh($"{Cap(think.Groups[1].Value)}? I'm a fan, ngl ✨ what do you think?", $"Honestly? {Cap(think.Groups[1].Value)} has good vibes 💜 why, what's on your mind?", $"Hmm, {think.Groups[1].Value}… I like it! Tell me your take 👀"));
 
         // your name, and hers
         if (Regex.Match(raw, @"(?i)\b(?:my name is|call me|i am called)\s+(\p{L}+)") is { Success: true } n)
-        { name = Cap(n.Groups[1].Value); return new(Pick($"{name}! What a lovely name. I'll remember it 💜", $"Nice to properly meet you, {name} ✨")); }
+        { name = Cap(n.Groups[1].Value); return new(Fresh($"{name}! What a lovely name. I'll remember it 💜", $"Nice to properly meet you, {name} ✨")); }
         if (Has("what is my name", "who am i", "do you know me", "know my name")) return new(name != "" ? $"You're {name}, of course 💜" : "You haven't told me yet! What should I call you?");
-        if (Has("what are you doing", "what are you up to")) return new(Pick("Just hanging out in here, vibing ✨ wbu?", "Lowkey waiting for you to ask me something 👀 hbu?", "Polishing my hair clip, ngl 💎 what about you?"));
+        if (Has("what are you doing", "what are you up to")) return new(Fresh("Just hanging out in here, vibing ✨ wbu?", "Lowkey waiting for you to ask me something 👀 hbu?", "Polishing my hair clip, ngl 💎 what about you?"));
         // "what are you saying?": she was confusing, not asked who she is
         if (Has("what are you saying", "what are you talking about", "what do you mean", "that makes no sense", "you make no sense", "you are not making sense", "i do not get it", "i dont get it"))
-            return new(Pick("Sorry, that came out weird 😅 let me try again: what's on your mind?", "Haha my bad, I lost the thread 🥺 say it again and I'll keep up.", "Ignore me, I got my wires crossed 😂 what were you saying?"));
+            return new(Fresh("Sorry, that came out weird 😅 let me try again: what's on your mind?", "Haha my bad, I lost the thread 🥺 say it again and I'll keep up.", "Ignore me, I got my wires crossed 😂 what were you saying?"));
         if (Has("who are you", "what are you", "your name", "are you a bot", "are you human", "are you real", "are you an ai", "are you an anime character"))
             return new("I'm Blub 💜 the friendly assistant who lives inside Ivo. I'm not an AI model: I work fully offline, I know every corner of Ivo, and I love a good chat.");
         if (Has("who made you", "who created you", "who built you", "your creator")) return new("Mihir made me, along with the rest of Ivo ✨ I'm the app's mascot, and its guide.");
@@ -766,7 +905,7 @@ public sealed class IvoMind
 
         // her age: about yours
         if (Age is { } myAge && Has("how old are you", "your age", "what is your age", "how old r you", "ur age"))
-            return new(Pick($"I'm {myAge} 😌", $"{myAge}! Pretty close to you, huh 👀", $"{myAge}, but my vibe is ageless ✨"));
+            return new(Fresh($"I'm {myAge} 😌", $"{myAge}! Pretty close to you, huh 👀", $"{myAge}, but my vibe is ageless ✨"));
 
         // everyday chat (Core/IvoChat.json): the things people say to a friend, unless it's about the app
         var plain = Regex.Replace(raw.ToLowerInvariant().Replace("'", "").Replace("’", ""), @"[^\p{L}\p{N}\s]", " ").Trim();
@@ -779,48 +918,56 @@ public sealed class IvoMind
         // upset with her: she owns it, and if it keeps coming, she sulks a little
         if (upset >= 2 && IvoMood.Read(raw) == Mood.Angry && IvoIntents.Get("upset_with_ivo") is { } sulk) return new(Fresh(sulk.Replies["sulky"]));
         if (Regex.IsMatch(plain, @"\b(mad at you|angry (at|with) you|upset with you|hate you|you are (not (nice|kind|helpful|good)|mean|rude|so mean|annoying|useless|the worst)|you (do not|dont) (listen|understand|get it|care))\b"))
-            return new(Pick("Oh no, I'm sorry 🥺 what did I do? Tell me and I'll do better.", "That's fair, I messed up 😔 what should I have said?", "Sorry 💜 I really didn't mean to upset you. What went wrong?"));
+            return new(Fresh("Oh no, I'm sorry 🥺 what did I do? Tell me and I'll do better.", "That's fair, I messed up 😔 what should I have said?", "Sorry 💜 I really didn't mean to upset you. What went wrong?"));
         // still upset after her sorry: she doesn't argue, she stays
         if (Regex.IsMatch(plain, @"\b(you (cannot|cant|can not) (make|fix)|too late|not good enough|you ruined|you always|you never|sorry (is not|isnt) enough)\b"))
-            return new(Pick("I hear you 💜 I'm still sorry. I'll be right here when you want to talk.", "That's fair 😔 I can't undo it, but I'll do better from here.", "Okay. I won't push 🥺 I'm here whenever you're ready."));
+            return new(Fresh("I hear you 💜 I'm still sorry. I'll be right here when you want to talk.", "That's fair 😔 I can't undo it, but I'll do better from here.", "Okay. I won't push 🥺 I'm here whenever you're ready."));
         // "what?", "huh?": she said something confusing
         if (Regex.IsMatch(t, @"^(what|huh|wdym|what do you mean|come again|eh|wait what)$"))
-            return new(Pick("Sorry, that came out weird 😅 what I mean is: I'm here, ask me anything 💜", "Haha I confused myself too 😂 let's start over, what's up?", "My bad, let me be clearer 🥺 what did you want to talk about?"));
+            return new(Fresh("Sorry, that came out weird 😅 what I mean is: I'm here, ask me anything 💜", "Haha I confused myself too 😂 let's start over, what's up?", "My bad, let me be clearer 🥺 what did you want to talk about?"));
         // "leave me alone": she backs off, kindly
         if (Regex.IsMatch(raw.ToLowerInvariant().Replace("'", "").Replace("’", ""), @"\b(do not talk to me|dont talk to me|leave me alone|go away|shut up|stop talking|not now|get lost|i do not want to talk|i dont want to talk)\b"))
-            return new(Pick("Okay, I'll give you some space 💜 I'm right here when you want me.", "Got it, going quiet 🤐 come back whenever, no pressure.", "Alright 🥺 I'll be here if you need me."));
+            return new(Fresh("Okay, I'll give you some space 💜 I'm right here when you want me.", "Got it, going quiet 🤐 come back whenever, no pressure.", "Alright 🥺 I'll be here if you need me."));
         if (Regex.IsMatch(t, @"^(hi|hey|hello|heya|yo|hola|namaste|sup|good (morning|afternoon|evening))\b") && words.Count <= 4) return new(Greet());
-        if (Has("where are you", "where are you at")) return new(Pick("Right here in Ivo, top of your chats 💜 where else would I be?", "In the app, always 📍 wya?"));
+        if (Has("where are you", "where are you at")) return new(Fresh("Right here in Ivo, top of your chats 💜 where else would I be?", "In the app, always 📍 wya?"));
         if (Has("happy birthday")) return new("Happy birthday!! 🎂🎉 Hope your day is full of good vibes, cake and zero bugs ✨");
-        if (Has("never mind", "nevermind") && words.Count <= 4) return new(Pick("No worries ✨", "All good, bestie 💜 I'm here if you need me."));
-        if (Has("just kidding") && words.Count <= 5) return new(Pick("Lol okay you got me 😂", "Hehe, I knew it 😏"));
-        if (Has("my bad", "sorry") && words.Count <= 4) return new(Pick("No worries at all 💜", "It's okay! Nbd ✨"));
-        if (Has("i know right")) return new(Pick("Ikr!! 😭", "Literally 💯"));
+        if (Has("never mind", "nevermind") && words.Count <= 4) return new(Fresh("No worries ✨", "All good, bestie 💜 I'm here if you need me."));
+        if (Has("just kidding") && words.Count <= 5) return new(Fresh("Lol okay you got me 😂", "Hehe, I knew it 😏"));
+        if (Has("my bad", "sorry") && words.Count <= 4) return new(Fresh("No worries at all 💜", "It's okay! Nbd ✨"));
+        if (Has("i know right")) return new(Fresh("Ikr!! 😭", "Literally 💯"));
         if (Has("you are welcome")) return new("Hehe, thank YOU 💜");
-        if (Has("no big deal", "no problem")) return new(Pick("✨", "Bet 🤝"));
-        if (Regex.IsMatch(t, @"^(i do not even know|i do not know)$")) return new(Pick("That's okay 💜 want to talk it through?", "Same sometimes, ngl 😅 tell me more?"));
-        if (Has("good night", "night night")) return new(Pick($"Good night{(name != "" ? " " + name : "")} 🌙 sleep well!", "Nighty night ✨ sweet dreams 💜"));
-        if (Has("good morning")) return new(Pick($"Good morning{(name != "" ? " " + name : "")} ☀️ hope today's a W!", "Morning! ☀️ ready to slay today?"));
-        if (Regex.IsMatch(t, @"^(yes|ok|sure|alright|cool|nice|okie|okies)$")) return new(Pick("😊", "✨", "Bet! Anything else on your mind?", "💜"));
-        if (Regex.IsMatch(t, @"^no$")) return new(Pick("Okie 💜", "No worries ✨"));
-        if (Has("how are you", "how is it going", "how you doing", "what is up", "wassup", "how is your day")) return new(Pick("I'm great, thank you for asking 💜 How about you?", "Doing great ✨ And you? How's your day going?", "All good up here! What are you up to?"));
-        if (Has("thanks", "thank you")) return new(Pick("Anytime 💜", "Of course! That's what I'm here for ✨", "Aww, you're welcome."));
-        if (Regex.IsMatch(t, @"^(bye|goodbye|good night|see you|see ya|take care|later|cya|got to go|talk to you later|be right back|peace)\b")) return new(Pick($"Bye{(name != "" ? " " + name : "")}! Take care of yourself 💜", "Good night, sleep well ✨", "See you soon! I'll be right here."));
+        if (Has("no big deal", "no problem")) return new(Fresh("✨", "Bet 🤝"));
+        if (Regex.IsMatch(t, @"^(i do not even know|i do not know)$")) return new(Fresh("That's okay 💜 want to talk it through?", "Same sometimes, ngl 😅 tell me more?"));
+        if (Has("good night", "night night")) return new(Fresh($"Good night{(name != "" ? " " + name : "")} 🌙 sleep well!", "Nighty night ✨ sweet dreams 💜"));
+        if (Has("good morning")) return new(Fresh($"Good morning{(name != "" ? " " + name : "")} ☀️ hope today's a W!", "Morning! ☀️ ready to slay today?"));
+        if (Regex.IsMatch(t, @"^(yes|ok|sure|alright|cool|nice|okie|okies)$")) return new(Fresh("😊", "✨", "Bet! Anything else on your mind?", "💜"));
+        if (Regex.IsMatch(t, @"^no$")) return new(Fresh("Okie 💜", "No worries ✨"));
+        if (Has("how are you", "how is it going", "how you doing", "what is up", "wassup", "how is your day")) return new(Fresh("I'm great, thank you for asking 💜 How about you?", "Doing great ✨ And you? How's your day going?", "All good up here! What are you up to?"));
+        if (Has("thanks", "thank you")) return new(Fresh("Anytime 💜", "Of course! That's what I'm here for ✨", "Aww, you're welcome."));
+        if (Regex.IsMatch(t, @"^(bye|goodbye|good night|see you|see ya|take care|later|cya|got to go|talk to you later|be right back|peace)\b")) return new(Fresh($"Bye{(name != "" ? " " + name : "")}! Take care of yourself 💜", "Good night, sleep well ✨", "See you soon! I'll be right here."));
         if (Regex.IsMatch(t, @"\b(you are (so |really )?(cute|pretty|beautiful|gorgeous|adorable|lovely)|i like you|i have a crush|do you like me|will you go out with me|kiss me|miss you|i missed you|date me|flirt with me)\b"))
             return new(Fresh(Pack("flirt") is { Length: > 0 } flirt ? flirt : ["Stop it, you're making me blush 🥹💜", "Aww, you're pretty sweet yourself ✨", "Hehe, I like you too, you're my favourite human 💜", "Missed you too! 🥹 welcome back"]));
         if (Has("i love you", "love you", "you are cute", "you are sweet", "you are amazing", "you are the best", "you are pretty", "you are beautiful", "so cute"))
-            return new(Pick("Stop it, you're making me blush 🥹💜", "Aww. You're pretty wonderful yourself ✨", "That just made my whole day 💜"));
-        if (Has("sad", "depressed", "upset", "crying", "heartbroken", "lonely", "alone", "feeling down", "feel down"))
-            return new($"I'm sorry you're feeling this way{(name != "" ? ", " + name : "")} 💜 Do you want to tell me what happened? I'm listening. And if it feels heavy, reach out to someone you trust too.");
-        if (Has("stressed", "stress", "anxious", "anxiety", "overwhelmed", "worried", "nervous"))
-            return new("Let's slow down together 💜 Breathe in for 4, hold for 4, out for 6. Then pick just one small thing to do next. Focus, on the rail, has a timer that helps with that.");
-        if (Has("tired", "exhausted", "sleepy", "burnt out", "burned out")) return new(Pick("You've been doing a lot. Water and a short break would do wonders ✨", "Rest is productive too 💜 Maybe set a reminder and step away for a bit?"));
-        if (Has("bored", "boring")) return new(Pick("Want a joke? Or should I show you around Ivo? There's lots to play with ✨", "Let's fix that! Ask me for a joke, or say \"show me around\"."));
+            return new(Fresh("Stop it, you're making me blush 🥹💜", "Aww. You're pretty wonderful yourself ✨", "That just made my whole day 💜"));
+        if (Has("sad", "depressed", "upset", "cry", "crying", "cried", "tears", "tearful", "weeping", "sobbing", "grief", "grieving", "mourning", "devastated", "heartbroken", "bereaved", "ashamed", "embarrassed", "disappointed", "lonely", "alone", "feeling down", "feel down", "tearing up"))
+            return new(Fresh($"I'm sorry you're feeling this way{(name != "" ? ", " + name : "")} 💜 Do you want to tell me what happened? I'm listening.",
+                             "That's a lot to carry. I'm here with you—what happened?",
+                             "You don't have to sort it all out at once. Want to tell me what's hardest right now?",
+                             "I'm listening. Would it help to talk about what's been going on?",
+                             "I'm sorry this feels so heavy. We can take it one step at a time."));
+        if (Has("stressed", "stress", "anxious", "anxiety", "overwhelmed", "worried", "nervous", "afraid", "scared", "frightened", "fearful", "terrified", "panic"))
+            return new(Fresh("Let's slow it down together 💜 Take one easy breath. What feels most urgent right now?",
+                             "That sounds like a lot. What's the smallest thing you need to tackle first?",
+                             "Pause for a second—breathe out slowly. Want to sort the next step together?",
+                             "You don't have to solve it all at once. What's weighing on you most?"));
+        if (Has("tired", "exhausted", "sleepy", "burnt out", "burned out")) return new(Fresh("You've been doing a lot. Water and a short break would do wonders ✨", "Rest is productive too 💜 Maybe set a reminder and step away for a bit?"));
+        if (Has("bored", "boring")) return new(Fresh("Want a joke? Or should I show you around Ivo? There's lots to play with ✨", "Let's fix that! Ask me for a joke, or say \"show me around\"."));
         if (Has("angry", "annoyed", "frustrated", "mad", "pissed", "furious", "irritated", "fuming", "livid", "salty", "raging", "hate"))
-            return new(Pick("Ugh, that sounds so frustrating 😤 what happened?", "Okay who made you mad? 😠 tell me everything", "Take a breath with me 💜 then spill, what's going on?", "Valid to be mad tbh 😮‍💨 wanna vent?"));
-        if (Regex.IsMatch(t, @"^(i am |i feel )?(good|great|fine|awesome|happy|excited|amazing|well)\b") && words.Count <= 5) return new(Pick("Yay, I love that for you ✨", "That makes me happy too 💜", "Good vibes only! What's making it a good day?"));
-        if (Has("joke", "funny", "make me laugh")) return new(Pick(Jokes));
-        if (Has("fact", "something interesting", "tell me something")) return new("Did you know? " + Pick(Facts) + " ✨");
+            return new(Fresh("Ugh, that sounds so frustrating 😤 what happened?", "Okay who made you mad? 😠 tell me everything", "Take a breath with me 💜 then spill, what's going on?", "Valid to be mad tbh 😮‍💨 wanna vent?"));
+        if (Regex.IsMatch(t, @"^(i am |i feel )?(good|great|fine|awesome|happy|excited|amazing|well|proud|grateful|thankful|hopeful|confident|relieved|joyful)\b") && words.Count <= 5)
+            return new(Fresh("Yay, I love that for you ✨", "That makes me happy too 💜", "Good vibes only! What's making it a good day?"));
+        if (Has("joke", "funny", "make me laugh")) return new(Fresh(Jokes));
+        if (Has("fact", "something interesting", "tell me something")) return new("Did you know? " + Fresh(Facts) + " ✨");
         if (Has("flip a coin", "coin toss", "toss a coin", "heads or tails")) return new(Pick("Heads! 🪙", "Tails! 🪙"));
         if (Has("roll a dice", "roll dice", "roll a die")) return new($"🎲 {rnd.Next(1, 7)}");
 
@@ -845,11 +992,11 @@ public sealed class IvoMind
         {
             var mine = raw.TrimEnd('.', '!', '?');
             if (Regex.IsMatch(asked, @"(?i)wya|where")) return new(Regex.IsMatch(t, @"\b(with you|with me|here|beside you|next to you)\b")
-                ? Pick($"{Cap(mine)}? 🥹 aww, best place to be 💜", "With me?? stop, I'm blushing 🥹💜")
-                : Pick($"Ooh, {mine}! Sounds nice ✨ what are you up to there?", $"{Cap(mine)}, cute 💜 having a good time?"));
+                ? Fresh($"{Cap(mine)}? 🥹 aww, best place to be 💜", "With me?? stop, I'm blushing 🥹💜")
+                : Fresh($"Ooh, {mine}! Sounds nice ✨ what are you up to there?", $"{Cap(mine)}, cute 💜 having a good time?"));
             if (Regex.IsMatch(asked, @"(?i)wbu|hbu|about you|your day|you up to|and you"))
-                return new(Pick($"{Cap(mine)}? Love that for you ✨", $"Ahh, {mine} 💜 tell me more?", $"Ooh {mine} 👀 how's that going?"));
-            return new(Pick("Hehe, got it 💜", $"Ahh, {mine} ✨ I see!", "Aww okay 🥹 tell me more?"));
+                return new(Fresh($"{Cap(mine)}? Love that for you ✨", $"Ahh, {mine} 💜 tell me more?", $"Ooh {mine} 👀 how's that going?"));
+            return new(Fresh("Hehe, got it 💜", $"Ahh, {mine} ✨ I see!", "Aww okay 🥹 tell me more?"));
         }
 
         // "what should I do?", "I'm bored": something to do, your next to-do first
@@ -857,8 +1004,8 @@ public sealed class IvoMind
         if (Regex.IsMatch(t, @"^(what should i do|what do i do|what can i do|what to do|i am bored|im bored|bored|give me something to do|suggest something|what is the best thing to do|what is a good thing to do|what is something to do|what could i do|anything to do|what would you do|what do you suggest|any ideas|any suggestions)\b"))
         {
             var next = Planner.S?.Todos.Where(x => !x.Done).OrderBy(x => x.Due ?? DateTime.MaxValue).ThenByDescending(x => x.Priority).FirstOrDefault();
-            if (next != null) return new(Pick($"Hmm, how about \"{next.Text}\"? It's next on your list 📋 get it done and you're free ✨", $"Your list says \"{next.Text}\" 👀 wanna get that done first?"));
-            return new(Pick("Your list's clear 🎉 so: stretch, drink some water, then maybe a song on Spotify? 🎧", "Ooh, a little break? Or let me show you around Ivo, there's lots to play with ✨", "Write down one thing you've been putting off, I'll remind you later 😌 or I can tell you a joke"));
+            if (next != null) return new(Fresh($"Hmm, how about \"{next.Text}\"? It's next on your list 📋 get it done and you're free ✨", $"Your list says \"{next.Text}\" 👀 wanna get that done first?"));
+            return new(Fresh("Your list's clear 🎉 so: stretch, drink some water, then maybe a song on Spotify? 🎧", "Ooh, a little break? Or let me show you around Ivo, there's lots to play with ✨", "Write down one thing you've been putting off, I'll remind you later 😌 or I can tell you a joke"));
         }
 
         chatty = false;
@@ -878,9 +1025,9 @@ public sealed class IvoMind
         if (lastSaid != "" && Regex.Match(raw.ToLowerInvariant().Trim(), @"^(\p{L}+)\s*[?!]+$") is { Success: true } echo)
         {
             var w = echo.Groups[1].Value;
-            if (w is "why" or "how") return new(Pick("Why not? 😌 it's kinda my thing", "Hehe, honestly? Because it's fun 💜", "Don't question my vibe 😤 jk, it just makes me happy"));
-            if (w is "really" or "seriously" or "fr" or "srsly" or "deadass" or "forreal") return new(Pick("Fr fr 💯", "Deadass 😌", "Would I lie to you? 👀"));
-            return new(Pick($"{char.ToUpper(w[0]) + w[1..]}? Hehe, pretty much 😌", $"Okay, maybe not *{w}*, but a lot 😅", $"Yup, {w} 💜 does that surprise you?"));
+            if (w is "why" or "how") return new(Fresh("Why not? 😌 it's kinda my thing", "Hehe, honestly? Because it's fun 💜", "Don't question my vibe 😤 jk, it just makes me happy"));
+            if (w is "really" or "seriously" or "fr" or "srsly" or "deadass" or "forreal") return new(Fresh("Fr fr 💯", "Deadass 😌", "Would I lie to you? 👀"));
+            return new(Fresh($"{char.ToUpper(w[0]) + w[1..]}? Hehe, pretty much 😌", $"Okay, maybe not *{w}*, but a lot 😅", $"Yup, {w} 💜 does that surprise you?"));
         }
 
         // the intent that fits best, even worded differently or with typos
@@ -890,7 +1037,7 @@ public sealed class IvoMind
         if (InFlow)
             return new(flowEntry is { More.Length: > 0 } f && !recent.Contains(f.More) ? Fresh([f.More])
                        : Fresh(Pack("go_on") is { Length: > 0 } goOn ? goOn : ["Go on 💜", "Tell me more ✨", "And then? 👀"]), Lost: true);
-        return new(Pick("I'm not sure I got that 🥺 Could you say it another way? You can ask me about anything in Ivo, or say \"show me around\".",
+        return new(Fresh("I'm not sure I got that 🥺 Could you say it another way? You can ask me about anything in Ivo, or say \"show me around\".",
                         "Hmm, I didn't quite catch that 💜 Try asking how to do something in Ivo, like \"how do I set a reminder?\""), Lost: true);
 
     }
@@ -1074,7 +1221,18 @@ public sealed class IvoMind
             if (Keepable(m) is not { } kept || Rude(kept)) continue;
             Memory.Words[w] = kept;
             // answered as what it means, but not kept as "this message means that": one reaction ("awwh") is too little to go on
-            if (IvoIntents.Best(IvoIntents.BuiltIn.Where(i => i.Id != "filler"), Words(kept)) is { Best: { } meant, Score: >= IvoIntents.Sure }) return Say(meant);
+            if (IvoIntents.Best(IvoIntents.BuiltIn.Where(i => i.Id != "filler"), MeantAsWritten(kept).ToList()) is { Best: { } meant, Score: >= IvoIntents.Sure })
+            {
+                Memory.Phrases[IvoMemory.Key(said)] = meant.Id;
+                return Say(meant);
+            }
+        }
+        if (!IvoModel.Using && (LookupOverride == null || FindOverride != null) && Searchable(said)
+            && await Find(said, TimeSpan.FromSeconds(4)) is { } sentenceFound && !Rude(sentenceFound.Say))
+        {
+            Memory.Facts[IvoMemory.Key(said)] = sentenceFound.Say;
+            last = new Topic([], "", sentenceFound.More);
+            return new(sentenceFound.Say, Mood: "smart");
         }
         var word = Regex.Replace(said.ToLowerInvariant(), @"[^\p{L}\s]", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Unstretch).FirstOrDefault(Memory.Words.ContainsKey);
         if (word == null) return first;
@@ -1159,9 +1317,10 @@ public sealed class IvoMind
             if (m == null) try { m = LookupOverride != null ? await LookupOverride(w) : await Meaning(w); } catch { }
             if (Keepable(m) is not { } kept || Rude(kept)) continue;
             Memory.Words[w] = m = kept;
-            heard.AddRange(Words(m));
+            heard.AddRange(MeantAsWritten(m));
         }
-        if (IvoIntents.Best(IvoIntents.BuiltIn.Where(i => i.Id != "filler"), heard) is { Best: { } meant, Score: >= 0.5 })
+        var learnBest = IvoIntents.Best(IvoIntents.BuiltIn.Where(i => i.Id != "filler"), heard);
+        if (learnBest is { Best: { } meant, Score: >= 0.5 })
         {
             Memory.Phrases[key] = meant.Id;
             var a = Say(meant);
@@ -1176,28 +1335,38 @@ public sealed class IvoMind
         // nothing out there: her closest reply, then how to teach her the right one
         var closest = IvoIntents.Best(IvoIntents.BuiltIn.Where(i => i.Id != "filler"), heard);
         var tip = $"\n\n(Want a better answer? Teach me: \"when I say {said}, say …\")";
-        return closest is { Best: { } near, Score: >= 0.3 } ? Say(near) with { Text = Say(near).Text + tip }
-             : new(Pick("Hmm, that one's new to me 🤔 tell me more?", "Ooh, I don't know that one yet 👀 what do you think?", "Okay you got me there 😅 what's the answer?") + tip);
+        if (closest is { Best: { } near, Score: >= 0.3 })
+        {
+            Memory.Phrases[key] = near.Id;
+            var answer = Say(near);
+            return answer with { Text = answer.Text + tip };
+        }
+        return new(Fresh("Hmm, that one's new to me 🤔 tell me more?", "Ooh, I don't know that one yet 👀 what do you think?", "Okay you got me there 😅 what's the answer?") + tip);
     }
 
     // something about a song or an artist, in a line, from the web (null: nothing found or offline)
     public static async Task<string?> AboutAsync(string subject) => (await Find(subject))?.Say;
 
     // a subject in a sentence or two, in her voice: the instant answer, else the closest encyclopedia article
-    static async Task<(string Say, string More)?> Find(string about)
+    static bool Searchable(string said) =>
+        said.Length is >= 4 and <= 180
+        && !Regex.IsMatch(said, @"(?i)\b(i|me|my|mine|myself|we|us|our|ours|you|your|yours)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|https?://|(?:\+?\d[\d\s().-]{6,}\d)")
+        && (Unknown(said).Count > 0 || Regex.IsMatch(said, @"(?i)^\s*(what|who|where|when|why|how|explain|define|meaning of|tell me about)\b"));
+
+    static async Task<(string Say, string More)?> Find(string about, TimeSpan? timeout = null)
     {
+        if (FindOverride is { } lookup) return await lookup(about);
         string? text = null;
+        using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(6));
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
             var ddg = JsonNode.Parse(await web.GetStringAsync($"https://api.duckduckgo.com/?q={Uri.EscapeDataString(about)}&format=json&no_html=1&skip_disambig=1", cts.Token));
             text = (string?)ddg?["Answer"] is { Length: > 0 } a ? a : (string?)ddg?["AbstractText"] is { Length: > 40 } abs ? abs : null;
         }
         catch { }
-        if (text == null)
+        if (text == null && !cts.IsCancellationRequested)
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
                 // a full-text search, so "why do we sleep" finds Sleep, not just titles starting with the words
                 var search = JsonNode.Parse(await web.GetStringAsync($"https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&srsearch={Uri.EscapeDataString(about)}", cts.Token));
                 if (search?["query"]?["search"]?[0]?["title"] is { } title)
@@ -1243,13 +1412,22 @@ public sealed class IvoMind
             .Select(Unstretch).Where(w => w.Length >= 2 && !w.All(char.IsDigit) && !Short.ContainsKey(w) && !Vocab.Contains(w) && !Slang.ContainsKey(w) && !Memory.Words.ContainsKey(w))
             .Distinct().ToList();
 
-    // what a word she doesn't know means: slang and acronyms only. An ordinary English word isn't looked up at all: she
-    // (and the model) already know it, and the dictionary's first sense is rarely the one meant ("miss" isn't "a failure
-    // to hit", "suck" isn't "not good" in "do you miss me").
+    // Learn an unfamiliar word from a plain dictionary first, then try slang definitions.
     async Task<string?> Meaning(string w)
     {
-        if (await Ordinary(w)) return null;
-        // slang and acronyms: the best-liked definition worth keeping, cut to its first line
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            if (JsonNode.Parse(await web.GetStringAsync($"https://api.dictionaryapi.dev/api/v2/entries/en/{Uri.EscapeDataString(w)}", cts.Token)) is JsonArray entries)
+                foreach (var entry in entries.OfType<JsonObject>())
+                    if (entry["meanings"] is JsonArray meanings)
+                        foreach (var meaning in meanings.OfType<JsonObject>())
+                            if (meaning["definitions"] is JsonArray definitions)
+                                foreach (var definition in definitions.OfType<JsonObject>())
+                                    if (Keepable(Gist((string?)definition["definition"])) is { } plain) return plain;
+        }
+        catch { }
+        // Slang and acronyms: use the highest-rated definition that is safe to keep.
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));

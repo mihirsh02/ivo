@@ -330,10 +330,20 @@ public partial class MainWindow
         TextBlock Value(string t) { var v = new TextBlock { Text = t, FontSize = 13, TextWrapping = TextWrapping.Wrap }; v.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); return v; }
         FrameworkElement Row(string label, UIElement value)
         {
-            var l = new TextBlock { Text = label, FontSize = 12, Width = 120, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
+            var l = new TextBlock { Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 14, 0) };
             l.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
-            DockPanel.SetDock(l, Dock.Left);
-            return new DockPanel { Margin = new Thickness(0, 10, 0, 0), Children = { l, value } };
+            var row = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(l, 0);
+            Grid.SetColumn(value, 1);
+            row.Children.Add(l);
+            row.Children.Add(value);
+            var separated = new StackPanel { Margin = new Thickness(0, 10, 0, 0), Children = { row } };
+            var separator = new Border { Height = 1, Margin = new Thickness(0, 9, 0, 0) };
+            separator.SetResourceReference(Border.BackgroundProperty, "Separator");
+            separated.Children.Add(separator);
+            return separated;
         }
         var line = new Border { Height = 1, Margin = new Thickness(0, 14, 0, 0) };
         line.SetResourceReference(Border.BackgroundProperty, "GlassStroke");
@@ -343,7 +353,7 @@ public partial class MainWindow
         var uses = new WrapPanel();
         foreach (var u in me.Uses)
         {
-            var chip = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 3, 10, 4), Margin = new Thickness(0, 0, 6, 6), BorderThickness = new Thickness(1),
+            var chip = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(0, 3, 10, 4), Margin = new Thickness(0, 0, 8, 6), BorderThickness = new Thickness(1),
                                     Child = Value($"{Uses.FirstOrDefault(x => x.Name == u).Icon} {u}".Trim()) };
             chip.SetResourceReference(Border.BorderBrushProperty, "GlassStroke");
             uses.Children.Add(chip);
@@ -356,7 +366,7 @@ public partial class MainWindow
     // her personality: a preset to tap, or your own words (the model follows it; her own replies lean that way)
     FrameworkElement PersonalityPicker()
     {
-        var box = new TextBox { Text = S.IvoPersonality, TextWrapping = TextWrapping.Wrap, Width = 420, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "In your words, e.g. \"a sarcastic bestie who loves anime and roasts me lovingly\"" };
+        var box = new TextBox { Text = S.IvoPersonality, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Stretch, ToolTip = "In your words, e.g. \"a sarcastic bestie who loves anime and roasts me lovingly\"" };
         void Set(string p) { S.IvoPersonality = IvoMind.Personality = p; SaveSettings(); }
         box.LostFocus += (_, _) => Set(box.Text.Trim());
         var presets = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -379,16 +389,15 @@ public partial class MainWindow
         var panel = new StackPanel();
         var models = System.IO.Directory.Exists(IvoModel.Dir) ? System.IO.Directory.GetFiles(IvoModel.Dir, "*.gguf").OrderBy(f => f != IvoModel.Default).ThenBy(f => f).ToList() : [];
         var row = new WrapPanel();
-        Button Btn(string text, Action click, bool main = false)
+        Button Btn(string text, Action click)
         {
             var b = new Button { Content = text, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 6) };
-            if (main) b.Style = (Style)FindResource("Shimmer");
             b.Click += (_, _) => click();
             return b;
         }
         if (models.Count > 0)
         {
-            var on = new CheckBox { IsChecked = S.SmarterChat, Content = "Use a model for her replies", Margin = new Thickness(0, 0, 0, 12), MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
+            var on = new CheckBox { IsChecked = S.SmarterChat, Content = "Use a model for her replies", Margin = new Thickness(0, 0, 0, 12) };
             on.SetResourceReference(ForegroundProperty, "Fg");
             on.Click += (_, _) => { S.SmarterChat = IvoModel.On = on.IsChecked == true; SaveSettings(); };
             panel.Children.Add(on);
@@ -403,7 +412,7 @@ public partial class MainWindow
                 ((TextBlock)pick.Content).SetResourceReference(TextBlock.ForegroundProperty, "Fg");
                 var path = f;
                 pick.Checked += (_, _) => { S.SmarterChatFile = IvoModel.Custom = standard ? "" : path; IvoModel.Unload(); SaveSettings(); };
-                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4), MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
+                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
                 var x = RemoveButton("Remove this model", async () =>
                 {
                     if (!await Confirm("Remove this model?", $"Delete {label} from this PC? This doesn't affect chats or other models.", "Remove", danger: true)) return;
@@ -417,26 +426,6 @@ public partial class MainWindow
                 panel.Children.Add(line);
             }
             panel.Children.Add(new Border { Height = 8 });
-        }
-        else
-        {
-            var bar = new ProgressBar { Width = 160, Height = 6, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6) };
-            Button? get = null;
-            get = Btn($"Download the standard model ({IvoModel.SizeMb:0} MB)", async () =>
-            {
-                get!.IsEnabled = false; bar.Visibility = Visibility.Visible;
-                var downloaded = false;
-                try
-                {
-                    await IvoModel.Download(new Progress<double>(p => { bar.Value = p * 100; get.Content = $"Downloading… {p:P0}"; }), CancellationToken.None);
-                    downloaded = true;
-                    SaveSettings();
-                }
-                catch (Exception ex) { _ = Notice("Couldn't download the model", ex.Message); }
-                DrawAssistantCard();
-                if (downloaded) _ = Notice("Download complete", "The model is ready. Turn on ‘Use a model for her replies’ when you want to activate it; your current setting hasn't changed.");
-            }, main: true);
-            row.Children.Add(get); row.Children.Add(bar);
         }
         Button? add = null;
         add = Btn("Add your own model…", async () =>
@@ -464,7 +453,18 @@ public partial class MainWindow
             DrawAssistantCard();
         });
         row.Children.Add(add);
-        row.Children.Add(Btn("Browse models…", ModelStore));
+        row.Children.Add(Btn("Browse models…", () =>
+        {
+            marketplaceCategory = "AI Models";
+            marketplaceInstalledView = false;
+            marketplaceModelSource = "All";
+            marketplaceQuery = "";
+            marketplaceFilter = "Relevant";
+            marketplaceFiltersOpen = false;
+            marketplaceSort = "Name";
+            MarketplaceSearch.Clear();
+            OpenSettings("marketplace");
+        }));
         // the replies it got wrong, as training examples for you to finish: write the right "reply", train, and it learns them
         if (Review.Count > 0)
             row.Children.Add(Btn($"Export {Review.Count} poor repl{(Review.Count == 1 ? "y" : "ies")} for training…", () =>
@@ -483,6 +483,30 @@ public partial class MainWindow
         return panel;
     }
 
+    FrameworkElement BlubModelChoiceRow()
+    {
+        var panel = new StackPanel();
+        var use = new CheckBox { IsChecked = S.BlubOnlineEnabled, Content = "Use the selected model to write Blub's replies", Margin = new Thickness(0, 0, 0, 8), MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
+        use.SetResourceReference(ForegroundProperty, "Fg");
+        var model = new ModelChooser(this, S.BlubOnlineModel);
+        var status = Faint("");
+        void UpdateStatus()
+        {
+            var selected = ModelChooser.Split(S, S.BlubOnlineModel);
+            status.Text = !S.BlubOnlineEnabled ? "Off: Blub answers with her built-in brain (or local Smarter chat, if enabled)."
+                : selected is not { } choice || choice.Item2 == "" || choice.Item1 == Router.Name && !S.AutoOn
+                    ? "Choose a provider and model below. Until then, Blub uses her built-in brain."
+                    : $"Blub's replies use {choice.Item2} · {choice.Item1}. Conversation messages go to this provider, which may be online and may charge. This takes priority over local Smarter chat.";
+        }
+        use.Click += (_, _) => { S.BlubOnlineEnabled = use.IsChecked == true; SaveSettings(); UpdateStatus(); };
+        model.Changed += value => { S.BlubOnlineModel = value; SaveSettings(); UpdateStatus(); };
+        panel.Children.Add(use);
+        panel.Children.Add(model);
+        panel.Children.Add(status);
+        UpdateStatus();
+        return panel;
+    }
+
     // what she has learnt (IvoMemory): words, what messages meant, facts and your taught replies, each removable. A tidy
     // list: a kind chip, the line (cut short, all of it on hover), and a ✕; past a few rows it scrolls, without a bar.
     bool learntOpen;
@@ -496,7 +520,7 @@ public partial class MainWindow
         {
             var t = new TextBlock { Text = text, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{kind}: {text}" };
             t.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
-            var row = new Grid { Margin = new Thickness(0, 0, 8, 0), MinHeight = 30, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left };
+            var row = new Grid { Margin = new Thickness(0, 0, 8, 0), MinHeight = 30 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var x = RemoveButton("Forget it", () => { remove(); Changed(); });

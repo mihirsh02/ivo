@@ -4,8 +4,7 @@ using System.Windows.Media;
 
 namespace Ivo;
 
-// Every settings page in Assistant's look: each card leads with an icon tile in its colour, its title and what it's for
-// (the help line under its title, or the words here), its settings indented under that, and every on/off a switch.
+// Shared card metadata: Settings use the description; other panels also use the icon and colour.
 public partial class MainWindow
 {
     static readonly Dictionary<string, (string Icon, string Color, string About)> CardLooks = new()
@@ -67,22 +66,42 @@ public partial class MainWindow
         ["Servers"] = ("🖧", "#60A5FA", "MCP servers and their tools"),
         ["Plugins"] = ("🔌", "#FB923C", "Extra tools for chats"),
         ["Add a connection"] = ("🔗", "#38BDF8", "A service Ivo can work with"),
-        // panels' sections (Heading in MainWindow.Panels)
+        // Panels' sections (headings in MainWindow.Panels).
         ["This week"] = ("📈", "#22D3EE", "Minutes focused each day"),
         ["Habits"] = ("🌱", "#34D399", "Small things, done every day"),
         ["Add a webhook"] = ("🪝", "#FB923C", "Tell a chat app when something happens in Ivo"),
     };
 
-    // every Group card under `root` with a GroupTitle first: dressed once (later calls skip it)
+    // Keep every settings group aligned and partitioned, including groups with embedded or no heading.
     void DressCards(DependencyObject root)
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().ToList())
         {
-            if (child is Border { Child: StackPanel body } card && card.Style == FindResource("Group") && card.Tag as string != "dressed"
-                && body.Children.Count > 0 && body.Children[0] is TextBlock { Text: { Length: > 0 } title } head && head.Style == FindResource("GroupTitle"))
-                Dress(card, body, title, head);
+            if (child is Border { Child: StackPanel body } card && card.Style == FindResource("Group") && card.Tag as string != "dressed")
+            {
+                var head = body.Children.OfType<TextBlock>().FirstOrDefault(t => t.Style == FindResource("GroupTitle"));
+                if (body.Children.Count > 0 && ReferenceEquals(body.Children[0], head))
+                    Dress(card, body, head!.Text, head);
+                else
+                    DressPlain(card, body);
+            }
             DressCards(child);
         }
+    }
+
+    void DressPlain(Border card, StackPanel body)
+    {
+        card.Tag = "dressed";
+        foreach (var head in body.Children.OfType<DockPanel>().SelectMany(d => d.Children.OfType<TextBlock>())
+                     .Where(t => t.Style == FindResource("GroupTitle")))
+        {
+            head.FontSize = 19;
+            head.Margin = new Thickness(0);
+            head.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+        }
+        foreach (var help in body.Children.OfType<TextBlock>().Where(t => t.Style == FindResource("Help")))
+            help.Margin = new Thickness(0, 5, 0, 12);
+        StyleSettingsGroup(card);
     }
 
     void Dress(Border card, StackPanel body, string title, TextBlock head)
@@ -90,8 +109,9 @@ public partial class MainWindow
         card.Tag = "dressed";
         var (icon, color, about) = CardLooks.TryGetValue(title, out var look) ? look : ("⚙️", "#94A3B8", "");
         body.Children.Remove(head);
-        // a help line right under the title says what the card is for better than a stock line: it moves up beside the
-        // title (the same element, so code that changes it still does)
+        head.FontSize = 16;
+        head.Margin = new Thickness(0);
+        head.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
         TextBlock? help = null;
         if (body.Children.Count > 0 && body.Children[0] is TextBlock first && first.Style == FindResource("Help"))
         { help = first; about = ""; body.Children.Remove(help); help.Margin = new Thickness(0, 2, 0, 0); }
@@ -99,18 +119,38 @@ public partial class MainWindow
         body.Children.Clear();
 
         var tint = (Color)ColorConverter.ConvertFromString(color);
-        var tile = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Top,
-                                Background = new SolidColorBrush(Color.FromArgb(0x2E, tint.R, tint.G, tint.B)),
-                                Child = new TextBlock { Text = icon, FontSize = 19, FontFamily = ColorEmoji.EmojiFontFamily, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Strong(title, 16) } };
+        var tile = new Border
+        {
+            Width = 40, Height = 40, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 14, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = new SolidColorBrush(Color.FromArgb(0x2E, tint.R, tint.G, tint.B)),
+            Child = new TextBlock
+            {
+                Text = icon, FontSize = 19, FontFamily = ColorEmoji.EmojiFontFamily,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { head } };
         if (help != null) words.Children.Add(help);
         else if (about != "") words.Children.Add(Faint(about));
         var top = new DockPanel();
-        DockPanel.SetDock(tile, Dock.Left); top.Children.Add(tile); top.Children.Add(words);
+        DockPanel.SetDock(tile, Dock.Left);
+        top.Children.Add(tile);
+        top.Children.Add(words);
         var content = new StackPanel { Margin = new Thickness(54, 16, 0, 0) };
         foreach (var r in rest) content.Children.Add(r);
         body.Children.Add(top);
         if (rest.Count > 0) body.Children.Add(content);
-        card.Padding = new Thickness(22, 18, 22, 20);
+        StyleSettingsGroup(card);
+    }
+
+    static void StyleSettingsGroup(Border card)
+    {
+        card.Background = Brushes.Transparent;
+        card.BorderThickness = new Thickness(0, 0, 0, 1.5);
+        card.SetResourceReference(Border.BorderBrushProperty, "Separator");
+        card.CornerRadius = new CornerRadius(0);
+        card.Padding = new Thickness(0, 0, 0, 20);
+        card.Margin = new Thickness(0, 0, 0, 20);
     }
 }

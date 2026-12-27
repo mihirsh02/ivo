@@ -166,11 +166,8 @@ public partial class MainWindow
     {
         var dark = S.Theme != "soft";
         ModeIcon.Text = dark ? "\uE708" : "\uE706";
-        ModeIcon.Foreground = Shell.B(dark ? "#7C6CF5" : "#F59E0B");
-        // a diagonal gradient track: mint → sky by day, violet → indigo by night
-        Color C(string h) => (Color)ColorConverter.ConvertFromString(h);
-        ModeTrack.Background = dark ? new LinearGradientBrush(C("#8B7CFF"), C("#3B2FB8"), new Point(0, 0), new Point(1, 1))
-                                    : new LinearGradientBrush(C("#6EE7B7"), C("#5B8DEF"), new Point(0, 0), new Point(1, 1));
+        ModeIcon.Foreground = Shell.B(dark ? "#D4D9DF" : "#F59E0B");
+        ModeTrack.Background = Shell.B(dark ? "#56616D" : "#7D8994");
         // the travel is measured, so the knob ends flush with the track at any text size or DPI
         var to = dark ? Math.Max(0, (ModeTrack.ActualWidth > 0 ? ModeTrack.ActualWidth : ModeTrack.Width) - ModeTrack.Padding.Left - ModeTrack.Padding.Right - ModeKnob.Width) : 0;
         ModeKnobMove.BeginAnimation(TranslateTransform.XProperty, animate

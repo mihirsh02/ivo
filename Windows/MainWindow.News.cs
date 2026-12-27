@@ -441,7 +441,7 @@ public partial class MainWindow
         };
         card.SetResourceReference(Border.BackgroundProperty, "BoxCard");
         card.SetResourceReference(Border.BorderBrushProperty, "GlassStroke");
-        card.MouseEnter += (_, _) => { card.SetResourceReference(Border.BackgroundProperty, "InputBg"); card.SetResourceReference(Border.BorderBrushProperty, "AccentGrad"); };
+        card.MouseEnter += (_, _) => { card.SetResourceReference(Border.BackgroundProperty, "InputBg"); card.SetResourceReference(Border.BorderBrushProperty, "GlassStroke"); };
         card.MouseLeave += (_, _) => { card.SetResourceReference(Border.BackgroundProperty, "BoxCard"); card.SetResourceReference(Border.BorderBrushProperty, "GlassStroke"); };
         card.MouseLeftButtonUp += (_, e) => { e.Handled = true; OpenNewsArticle(article); };
         return card;

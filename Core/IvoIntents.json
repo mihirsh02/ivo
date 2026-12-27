@@ -508,9 +508,11 @@
     "what am i doing with my life",
     "i have no direction",
     "im so lost in life",
-    "i don't know what i want"
+    "i don't know what i want",
+    "i feel stuck in my career",
+    "i feel lost about my career"
    ],
-   "words": "lost:3 life:2 direction:3 purpose:3 future:2 career:2 stuck:2",
+   "words": "lost:3 life:2 direction:3 purpose:3 future:2 stuck:2",
    "replies": {
     "any": [
      "That's a heavy one, and honestly a normal one. What part feels most stuck right now?",

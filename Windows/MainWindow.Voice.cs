@@ -261,7 +261,7 @@ public partial class MainWindow
         DockPanel.SetDock(actions, Dock.Right);
         var row = new Border { Padding = new Thickness(12, 9, 8, 9), Margin = new Thickness(0, 0, 0, 6), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1),
                                Child = new DockPanel { Children = { actions, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, detail, bar } } } } };
-        if (current) row.BorderBrush = Shell.B("#A78BFA"); else row.SetResourceReference(Border.BorderBrushProperty, "GlassStroke");
+        row.SetResourceReference(Border.BorderBrushProperty, current ? "Selection" : "GlassStroke");
         row.SetResourceReference(Border.BackgroundProperty, current ? "Glass" : "PopupBg");
         return row;
     }

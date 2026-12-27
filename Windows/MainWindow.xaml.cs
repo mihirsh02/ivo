@@ -24,19 +24,29 @@ public partial class MainWindow : Window
     ChatPane? chatActive;   // the Chat mode pane that was active before Code mode
     IEnumerable<ChatPane> AllPanes => codePane == null ? panes : panes.Append(codePane);
     bool loading = true;
+    bool initialized, showWhenReady, overviewBuilt;
+    readonly Stopwatch startup = Stopwatch.StartNew();
 
     public bool IsMulti => S.Layout == "multi";
     const double MinPaneWidth = 420;   // 3 panes fit a ~1500px-wide window; fewer on smaller screens
     int MaxPanes => IsMulti ? Math.Clamp((int)(Math.Max(Panes.ActualWidth, ActualWidth - 300) / MinPaneWidth), 1, 3) : 1;
 
-    public MainWindow()
+    public MainWindow(Settings settings)
     {
+        var phase = Stopwatch.StartNew();
         InitializeComponent();
+        Watchdog.Log($"launch: window XAML after {phase.Elapsed.TotalSeconds:0.0} s");
+        S = settings;
+    }
+
+    public async Task InitializeAsync()
+    {
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        var phase = Stopwatch.StartNew();
         BtnNews.Content = NewsGlyphView(Shell.B("#38BDF8"), 22);
         // never bigger than the screen's work area (a small or scaled screen), so centring it can't push an edge off-screen
         var area = SystemParameters.WorkArea;
         Width = Math.Min(Width, area.Width - 16); Height = Math.Min(Height, area.Height - 16);
-        S = Store.LoadSettings();
         Store.EncryptOn = S.LockWrap != "";   // chats, Inbox and keys stay sealed until the first unlock
         Cli.Status = S.ModelStatus;
         // tools Ivo doesn't check model by model (Copilot CLI, Gemini CLI, Gordon…): no leftover per-model results, only "does it answer"
@@ -53,6 +63,10 @@ public partial class MainWindow : Window
         Loaded += (_, _) => StartLock();   // before anything renders: locked from the first frame
         SetupTrust();                      // before MCP servers start or skills load
         ContentRendered += (_, _) => CheckSkills();
+        LogStartupPhase("settings and trust", phase);
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+
+        phase.Restart();
         if (S.Theme is "soft" or "softdark") S.Theme = SystemDark() ? "softdark" : "soft";   // Default follows Windows' mode
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) =>
         {
@@ -66,7 +80,6 @@ public partial class MainWindow : Window
         HideTermsUnderOverlays();
         ICSharpCode.AvalonEdit.Search.SearchPanel.Install(Editor);   // Ctrl+F / F3 in the code editor
         ShowShortcuts();
-        BuildOverview();
         foreach (RadioButton r in ThemeChoices.Children) r.IsChecked = (string)r.Tag == (S.Theme == "softdark" ? "soft" : S.Theme);
         foreach (RadioButton r in LayoutChoices.Children) r.IsChecked = (string)r.Tag == S.Layout;
         foreach (RadioButton r in ViewChoices.Children) r.IsChecked = (string)r.Tag == S.View;
@@ -76,31 +89,76 @@ public partial class MainWindow : Window
         TrayBox.IsChecked = S.CloseToTray;
         McpBox.Text = S.McpServers;
         loading = false;
+        LogStartupPhase("theme and shell", phase);
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+
+        phase.Restart();
         Skills.Disabled = [.. S.DisabledSkills];
         Agent.Me = S.Profile;
         Planner.S = S;   // tools read it as soon as the first chat lists models
         WireAgentApprovals();
         Agent.EmailDraft = (to, subject, body) => DraftEmail(subject, body, to);
-        Connections.Tokens = S.Connections; StartSpotify(); StartHabitNudges(); StartWidgets(); StartActivity(); ApplyBehaviour(); IvoModel.On = S.SmarterChat; IvoModel.Custom = S.SmarterChatFile; StartIdleTrim(); HookRail(); HookWebhooks(); NotifyCard.Look = App.Crisp; NotifyCard.IconFont = App.IconFont; StartChats(); ListenForContacts(); Connections.Changed = () => Dispatcher.BeginInvoke(SaveSettings);
+        Connections.Tokens = S.Connections;
+        StartActivity();
+        ApplyBehaviour();
+        IvoModel.On = S.SmarterChat; IvoModel.Custom = S.SmarterChatFile;
         // Code mode built ahead, a few seconds after the window is on screen, so even the first switch to it is instant
         ContentRendered += (_, _) => { if (codePane == null && S.CodeOn) new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(4), System.Windows.Threading.DispatcherPriority.Background, (t, _) => { ((System.Windows.Threading.DispatcherTimer)t!).Stop(); PrepareCode(); }, Dispatcher); };
-        Pricing.Warm();
-        StartMcp();
-        RefreshPrompts();
         Application.Current.SessionEnding += (_, _) => quitting = true;   // never block a Windows sign-out
 
+        phase.Restart();
+        RefreshChats();
         active = AddPane(NewChat());
+        StartChats();
         ApplyProfile();
         if (!S.WelcomeDone) ShowIntro();
         if (CodeMode) ApplyView();
         // Dropdowns/popups are separate top-level windows; close them when Ivo loses focus or minimises,
         // otherwise one can be left floating over other apps.
         Deactivated += (_, _) => CloseDropdowns();
+        LogStartupPhase("initial chat and profile", phase);
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+
+        phase.Restart();
         RefreshProviderList();
-        RefreshChats();
         UpdateGlow();
         UpdateLayoutHint();
+        initialized = true;
+        LogStartupPhase("lists and layout", phase);
+        if (showWhenReady) ShowWindow();
     }
+
+    public async Task InitializeBackgroundAsync()
+    {
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        var phase = Stopwatch.StartNew();
+        EnsureOverview();
+        StartSpotify();
+        StartHabitNudges();
+        StartWidgets();
+        StartIdleTrim();
+        HookRail();
+        HookWebhooks();
+        NotifyCard.Look = App.Crisp;
+        NotifyCard.IconFont = App.IconFont;
+        ListenForContacts();
+        Connections.Changed = () => Dispatcher.BeginInvoke(SaveSettings);
+        Pricing.Warm();
+        StartMcp();
+        RefreshPrompts();
+        DrawProfileCard();
+        LogStartupPhase("deferred integrations", phase);
+    }
+
+    void EnsureOverview()
+    {
+        if (overviewBuilt) return;
+        BuildOverview();
+        overviewBuilt = true;
+    }
+
+    void LogStartupPhase(string name, Stopwatch phase) =>
+        Watchdog.Log($"launch: {name} {phase.Elapsed.TotalSeconds:0.0} s (total {startup.Elapsed.TotalSeconds:0.0} s)");
 
     public void SaveSettings() { if (!loading) Store.SaveSettings(S); }
 

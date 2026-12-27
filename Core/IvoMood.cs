@@ -20,8 +20,8 @@ public static class IvoMood
         if (Has(low, @"\b(hate you|mad at you|angry (at|with) you|upset with you|you are (so )?(mean|rude|annoying|useless|the worst)|you (suck|never listen))\b|😠|😡|🤬") || shouting && Has(low, @"\b(you|hate|stop|why|no)\b"))
             return Mood.Angry;
         if (IvoMind.Rude(raw)) return Mood.Rude;
-        if (Has(low, @"\b(sad|low|down|depressed|crying|cry|lonely|alone|heartbroken|miss (him|her|them)|hurt)\b|😢|😭|💔|😞|😔|🥀")) return Mood.Sad;
-        if (Has(low, @"\b(stressed|stress|anxious|anxiety|overwhelmed|worried|nervous|panic|deadline)\b|😰|😩|😫")) return Mood.Stressed;
+        if (Has(low, @"\b(sad|low|down|depressed|crying|cried|cry|tears?|tearful|weeping|sobbing|grief|grieving|mourning|devastated|heartbroken|bereaved|ashamed|disappointed|lonely|alone|miss (him|her|them)|hurt|tearing up)\b|😢|😭|💔|😞|😔|🥀")) return Mood.Sad;
+        if (Has(low, @"\b(stressed|stress|anxious|anxiety|overwhelmed|worried|nervous|afraid|scared|frightened|fearful|terrified|panic|deadline)\b|😰|😩|😫")) return Mood.Stressed;
         if (Has(low, @"\b(kiss|cute|hot|date me|flirt|crush|marry me|babe|baby|love you|ily)\b|😘|😍|🥵|😏|😉|💋|🥰")) return Mood.Flirty;
         if (Has(low, @"^(what|huh|wdym|what do you mean|come again|eh)\??$|\b(confused|makes no sense|what are you saying|i dont get it)\b|🤔|😕")) return Mood.Confused;
         if (Has(low, @"\b(bored|boring|nothing to do)\b|🥱|😴")) return Mood.Bored;
